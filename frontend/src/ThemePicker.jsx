@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { THEMES } from "./themes";
+import { IconCheck, IconChevronDown, IconChevronUp } from "./Icons";
 
 export default function ThemePicker({ theme, onChange }) {
   const [open, setOpen] = useState(false);
@@ -28,27 +29,27 @@ export default function ThemePicker({ theme, onChange }) {
   }, [open]);
 
   return (
-    <div ref={containerRef} style={{ position: "relative" }}>
-      {/* Trigger Pill */}
+    <div ref={containerRef} className="theme-picker-root">
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         className="theme-trigger"
         aria-expanded={open}
       >
-        <span className="swatch-dots">
+        <span className="swatch-dots" aria-hidden="true">
           {current.swatches.slice(1, 4).map((hex, i) => (
             <span key={i} className="swatch-dot" style={{ background: hex }} />
           ))}
         </span>
         <span>{current.name}</span>
-        <span style={{ fontSize: "0.7rem", opacity: 0.7 }}>{open ? "▲" : "▼"}</span>
+        <span className="theme-trigger-chevron">
+          {open ? <IconChevronUp /> : <IconChevronDown />}
+        </span>
       </button>
 
-      {/* Floating Studio Popover */}
       {open && (
-        <div className="theme-popover">
-          <div className="theme-popover-title">Studio Aesthetic</div>
+        <div className="theme-popover" role="menu" aria-label="Theme">
+          <div className="theme-popover-title">Theme</div>
           <div className="theme-grid">
             {THEMES.map((t) => {
               const isActive = t.id === current.id;
@@ -56,35 +57,39 @@ export default function ThemePicker({ theme, onChange }) {
                 <button
                   key={t.id}
                   type="button"
+                  role="menuitemradio"
+                  aria-checked={isActive}
                   onClick={() => {
                     onChange(t.id);
                     setOpen(false);
                   }}
                   className={`theme-card ${isActive ? "active" : ""}`}
                 >
-                  {/* Mini Visual Canvas Preview */}
                   <div
                     className="theme-preview"
                     style={{
                       background: t.swatches[0],
-                      borderColor: isActive ? t.swatches[1] : "var(--border)",
                     }}
                   >
                     <span
                       className="preview-node"
-                      style={{ borderTopColor: t.swatches[1], background: "rgba(255,255,255,0.08)" }}
+                      style={{ borderLeftColor: t.swatches[1] }}
                     />
                     <span className="preview-wire" style={{ background: t.swatches[2] }} />
                     <span
                       className="preview-node"
-                      style={{ borderTopColor: t.swatches[3], background: "rgba(255,255,255,0.08)" }}
+                      style={{ borderLeftColor: t.swatches[3] }}
                     />
                   </div>
 
                   <div className="theme-card-info">
                     <div className="theme-card-name">
                       <span>{t.name}</span>
-                      {isActive && <span style={{ color: "var(--accent)" }}>●</span>}
+                      {isActive && (
+                        <span style={{ color: "var(--accent)", display: "inline-flex" }}>
+                          <IconCheck />
+                        </span>
+                      )}
                     </div>
                     <span className="theme-card-tagline">{t.tagline}</span>
                   </div>

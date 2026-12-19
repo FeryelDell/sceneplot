@@ -3,6 +3,7 @@ import { apiRequest } from "./api";
 import StoryEditor from "./StoryEditor";
 import { applyTheme, getSavedTheme } from "./themes";
 import ThemePicker from "./ThemePicker";
+import { BrandMark, IconArrowRight, IconCornerDownRight, IconPlus } from "./Icons";
 
 function formatUpdatedAt(isoString) {
   if (!isoString) return "Local session";
@@ -13,6 +14,137 @@ function formatUpdatedAt(isoString) {
     day: "numeric",
     year: "numeric",
   })}`;
+}
+
+function LoginGraphPreview() {
+  return (
+    <div className="auth-stage" aria-hidden="true">
+      <div className="stage-toolbar tabular">
+        <span>
+          <strong>3</strong> scenes
+        </span>
+        <span>·</span>
+        <span>
+          <strong>2</strong> branches
+        </span>
+        <span>·</span>
+        <span>Act I</span>
+      </div>
+
+      <div className="stage-graph">
+        {/* Source Scene Card */}
+        <div className="stage-card is-selected">
+          <div className="stage-card-head">
+            <span className="stage-card-title">Scene 1 — Rainy office</span>
+            <span className="stage-card-kind">
+              <span className="kind-dot" style={{ background: "var(--kind-narration)" }} />
+              Narration
+            </span>
+          </div>
+          <div className="stage-card-body">
+            <div className="beat-item beat-action">
+              Rain taps against the window. A sealed dossier sits on the desk.
+            </div>
+            <div className="beat-item">
+              <div className="beat-speaker-line">
+                <span className="beat-speaker-name">
+                  <span className="speaker-tick" style={{ background: "var(--kind-action)" }} />
+                  Mira
+                </span>
+                <span className="beat-delivery">quietly</span>
+              </div>
+              <div>No return address. Nobody leaves paper files unless it is trouble.</div>
+            </div>
+          </div>
+          <div className="stage-card-choices">
+            <div className="stage-choice-row">
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                <span className="node-choice-icon">
+                  <IconCornerDownRight />
+                </span>
+                Break the seal
+              </span>
+              <span className="stage-choice-dot" />
+            </div>
+            <div className="stage-choice-row">
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                <span className="node-choice-icon">
+                  <IconCornerDownRight />
+                </span>
+                Leave it untouched
+              </span>
+              <span className="stage-choice-dot" />
+            </div>
+          </div>
+        </div>
+
+        {/* Connecting Bézier Threads */}
+        <svg className="stage-wires" viewBox="0 0 64 296" fill="none">
+          <path
+            d="M0 220 C32 220, 32 74, 64 74"
+            stroke="var(--accent)"
+            strokeWidth="1.75"
+          />
+          <path
+            d="M0 256 C32 256, 32 218, 64 218"
+            stroke="var(--edge-color)"
+            strokeWidth="1.75"
+          />
+        </svg>
+
+        {/* Downstream Branch Cards */}
+        <div className="stage-branches">
+          <div className="stage-card">
+            <div className="stage-card-head">
+              <span className="stage-card-title">The keycard</span>
+              <span className="stage-card-kind">
+                <span className="kind-dot" style={{ background: "var(--kind-dialogue)" }} />
+                Dialogue
+              </span>
+            </div>
+            <div className="stage-card-body">
+              <div className="beat-item">
+                <div className="beat-speaker-line">
+                  <span className="beat-speaker-name">
+                    <span className="speaker-tick" style={{ background: "var(--kind-dialogue)" }} />
+                    Mira
+                  </span>
+                </div>
+                <div>Inside is a matte-black keycard and one coordinate in Sector 4.</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="stage-card">
+            <div className="stage-card-head">
+              <span className="stage-card-title">Incoming alert</span>
+              <span className="stage-card-kind">
+                <span className="kind-dot" style={{ background: "var(--kind-action)" }} />
+                Action
+              </span>
+            </div>
+            <div className="stage-card-body">
+              <div className="beat-sfx">
+                <span className="beat-sfx-label">SFX</span>
+                <span>Phone vibrates twice on wood</span>
+              </div>
+              <div className="beat-ui">
+                <div className="beat-ui-header">
+                  <span>Unknown</span>
+                  <span className="beat-ui-delivery">· SMS</span>
+                </div>
+                <div>Look out the window.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="stage-caption">
+        <span>Switch themes above to preview the canvas</span>
+      </div>
+    </div>
+  );
 }
 
 function App() {
@@ -93,7 +225,7 @@ function App() {
     e.preventDefault();
     setError("");
     if (!newTitle.trim()) {
-      setError("Enter a story title first.");
+      setError("Enter a story title first");
       return;
     }
 
@@ -159,76 +291,76 @@ function App() {
   if (!token && !isGuest) {
     return (
       <div className="auth-shell">
-        <div className="auth-topbar">
+        <header className="auth-topbar">
           <div className="brand-lockup">
-            <span className="brand-mark" aria-hidden="true">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                <circle cx="5" cy="12" r="3" />
-                <circle cx="19" cy="6" r="3" />
-                <circle cx="19" cy="18" r="3" />
-                <path d="M8 12h4c2 0 2-6 4-6M8 12h4c2 0 2 6 4 6" />
-              </svg>
-            </span>
-            <span className="brand-wordmark" style={{ fontSize: "1.25rem" }}>Sceneplot</span>
+            <BrandMark />
+            <span className="brand-wordmark">Sceneplot</span>
           </div>
           <ThemePicker theme={theme} onChange={setTheme} />
-        </div>
+        </header>
 
-        <div className="auth-card">
-          <h1 style={{ fontSize: "1.5rem", marginBottom: "0.35rem" }}>
-            {isRegister ? "Create your workspace" : "Welcome back"}
-          </h1>
-          <p style={{ color: "var(--text-muted)", marginBottom: "1.6rem", fontSize: "0.88rem", lineHeight: 1.5 }}>
-            {isRegister
-              ? "Design branching narratives, character casts, and interactive dialogue synced to the cloud."
-              : "Sign in to continue building your interactive stories."}
-          </p>
+        <main className="auth-split">
+          <section className="auth-pane">
+            <div className="auth-form-wrap">
+              <h1 className="auth-heading">
+                {isRegister ? "Create a script workspace" : "Write branching game scripts"}
+              </h1>
+              <p className="auth-subhead">
+                {isRegister
+                  ? "Map dialogue beats, character casts, and player choices on one canvas"
+                  : "Sign in to open your narrative projects and synced scene graphs"}
+              </p>
 
-          <form onSubmit={handleAuthSubmit} style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
-            <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem", fontSize: "0.8rem", color: "var(--text-muted)" }}>
-              Email
-              <input
-                type="email"
-                placeholder="you@studio.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </label>
-            <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem", fontSize: "0.8rem", color: "var(--text-muted)" }}>
-              Password
-              <input
-                type="password"
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </label>
-            {error && <p style={{ color: "var(--danger)", fontSize: "0.83rem" }}>{error}</p>}
-            <button type="submit" className="btn-primary" style={{ marginTop: "0.25rem", padding: "0.62rem" }}>
-              {isRegister ? "Create Account" : "Sign In"}
-            </button>
-          </form>
+              <form onSubmit={handleAuthSubmit} className="auth-form">
+                <label className="field">
+                  <span className="field-label">Email</span>
+                  <input
+                    type="email"
+                    placeholder="you@studio.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
+                </label>
 
-          <div className="auth-divider">or</div>
+                <label className="field">
+                  <span className="field-label">Password</span>
+                  <input
+                    type="password"
+                    placeholder="Enter password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
+                </label>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
-            <button onClick={handleGuestMode} className="btn-accent" style={{ padding: "0.58rem" }}>
-              Continue in Guest Sandbox
-            </button>
-            <button
-              onClick={() => {
-                setIsRegister(!isRegister);
-                setError("");
-              }}
-              className="btn-ghost"
-              style={{ fontSize: "0.82rem" }}
-            >
-              {isRegister ? "Already have an account? Sign in" : "New to Sceneplot? Create an account"}
-            </button>
-          </div>
-        </div>
+                {error && <p className="field-error">{error}</p>}
+
+                <button type="submit" className="btn-primary auth-submit">
+                  {isRegister ? "Create account" : "Sign in"}
+                </button>
+              </form>
+
+              <div className="auth-secondary-row">
+                <button type="button" onClick={handleGuestMode} className="btn-secondary btn-sm">
+                  Try guest sandbox
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsRegister(!isRegister);
+                    setError("");
+                  }}
+                  className="btn-link"
+                >
+                  {isRegister ? "Sign in instead" : "Create account"}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <LoginGraphPreview />
+        </main>
       </div>
     );
   }
@@ -256,37 +388,28 @@ function App() {
   // --- SCREEN 3: PROJECTS DASHBOARD ---
   return (
     <div>
-      {/* Full-Width Glass Studio Navigation */}
       <nav className="studio-nav">
         <div className="brand-lockup">
-          <span className="brand-mark" aria-hidden="true">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-              <circle cx="5" cy="12" r="3" />
-              <circle cx="19" cy="6" r="3" />
-              <circle cx="19" cy="18" r="3" />
-              <path d="M8 12h4c2 0 2-6 4-6M8 12h4c2 0 2 6 4 6" />
-            </svg>
-          </span>
-          <span className="brand-wordmark" style={{ fontSize: "1.25rem" }}>Sceneplot</span>
+          <BrandMark />
+          <span className="brand-wordmark">Sceneplot</span>
         </div>
 
         <div className="studio-nav-right">
           <ThemePicker theme={theme} onChange={setTheme} />
 
-          <div className="account-pill" title={isGuest ? "Guest Sandbox" : user?.email}>
+          <div className="account-chip" title={isGuest ? "Guest sandbox" : user?.email}>
             <span className="account-avatar">
               {isGuest ? "G" : (user?.email || "U").charAt(0).toUpperCase()}
             </span>
-            <span>{isGuest ? "Guest Sandbox" : user?.email}</span>
+            <span>{isGuest ? "Guest sandbox" : user?.email}</span>
           </div>
 
-          <button onClick={handleLogout} className="btn-ghost">
+          <button type="button" onClick={handleLogout} className="btn-ghost">
             {isGuest ? "Exit" : "Sign out"}
           </button>
         </div>
       </nav>
 
-      {/* Main Workspace */}
       <main className="workspace-main">
         <div className="workspace-header">
           <div>
@@ -302,57 +425,87 @@ function App() {
           <form onSubmit={handleCreateProject} className="create-bar">
             <input
               type="text"
-              placeholder="New story title..."
+              placeholder="Story title"
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
               required
             />
-            <button type="submit" className="btn-primary" style={{ whiteSpace: "nowrap" }}>
-              + New Story
+            <button type="submit" className="btn-primary">
+              <IconPlus />
+              <span>New story</span>
             </button>
           </form>
         </div>
 
-        {error && <p style={{ color: "var(--danger)", marginBottom: "1.25rem", fontSize: "0.88rem" }}>{error}</p>}
+        {error && (
+          <p className="field-error" style={{ marginBottom: "16px" }}>
+            {error}
+          </p>
+        )}
 
         {projects.length === 0 ? (
-          <div
-            style={{
-              padding: "4rem 2rem",
-              textAlign: "center",
-              color: "var(--text-muted)",
-              background: "var(--bg-panel)",
-              border: "1px dashed var(--border)",
-              borderRadius: "14px",
-            }}
-          >
-            <p style={{ color: "var(--text-main)", fontWeight: 600, marginBottom: "0.35rem" }}>
-              Your studio is empty
-            </p>
-            <p style={{ fontSize: "0.88rem" }}>
-              Enter a title above to spin up your first branching RPG story.
+          <div className="empty-studio">
+            <p className="empty-studio-title">No stories yet</p>
+            <p className="empty-studio-text">
+              Enter a title above to create your first branching script
             </p>
           </div>
         ) : (
           <div className="project-grid">
             {projects.map((proj) => (
               <article key={proj.id} className="project-card">
-                {/* Clickable Visual Graph Preview Header */}
                 <div className="project-card-art" onClick={() => handleOpenProject(proj)}>
-                  <span className="project-card-badge">
-                    {isGuest ? "Sandbox" : `Project #${proj.id}`}
+                  <span className="project-card-index">
+                    {isGuest ? "Sandbox" : `#${proj.id}`}
                   </span>
-                  <svg width="210" height="72" viewBox="0 0 210 72" fill="none">
+                  <svg width="208" height="72" viewBox="0 0 208 72" fill="none" aria-hidden="true">
                     <path
-                      d="M54 36 C78 36, 78 18, 102 18 M54 36 C78 36, 78 54, 102 54 M156 18 L178 18"
-                      stroke="var(--accent)"
-                      strokeWidth="1.8"
+                      d="M56 36 C80 36, 80 18, 104 18 M56 36 C80 36, 80 54, 104 54 M156 18 L180 18"
+                      stroke="var(--edge-color)"
+                      strokeWidth="1.5"
                       strokeLinecap="round"
                     />
-                    <rect x="8" y="24" width="46" height="24" rx="5" fill="var(--bg-surface)" stroke="var(--kind-narration)" strokeWidth="1.4" />
-                    <rect x="102" y="6" width="54" height="24" rx="5" fill="var(--bg-surface)" stroke="var(--kind-dialogue)" strokeWidth="1.4" />
-                    <rect x="102" y="42" width="54" height="24" rx="5" fill="var(--bg-surface)" stroke="var(--kind-action)" strokeWidth="1.4" />
-                    <circle cx="186" cy="18" r="8" fill="var(--bg-surface)" stroke="var(--kind-ending)" strokeWidth="1.4" />
+                    <rect
+                      x="8"
+                      y="24"
+                      width="48"
+                      height="24"
+                      rx="6"
+                      fill="var(--node-bg)"
+                      stroke="var(--border-strong)"
+                      strokeWidth="1"
+                    />
+                    <rect x="8" y="29" width="2.5" height="14" rx="1" fill="var(--kind-narration)" />
+                    <rect
+                      x="104"
+                      y="6"
+                      width="52"
+                      height="24"
+                      rx="6"
+                      fill="var(--node-bg)"
+                      stroke="var(--border-strong)"
+                      strokeWidth="1"
+                    />
+                    <rect x="104" y="11" width="2.5" height="14" rx="1" fill="var(--kind-dialogue)" />
+                    <rect
+                      x="104"
+                      y="42"
+                      width="52"
+                      height="24"
+                      rx="6"
+                      fill="var(--node-bg)"
+                      stroke="var(--border-strong)"
+                      strokeWidth="1"
+                    />
+                    <rect x="104" y="47" width="2.5" height="14" rx="1" fill="var(--kind-action)" />
+                    <circle
+                      cx="188"
+                      cy="18"
+                      r="8"
+                      fill="var(--node-bg)"
+                      stroke="var(--kind-ending)"
+                      strokeWidth="1.25"
+                    />
                   </svg>
                 </div>
 
@@ -363,13 +516,18 @@ function App() {
                   </div>
 
                   <div className="project-card-actions">
-                    <button onClick={() => handleOpenProject(proj)} className="btn-accent">
-                      Open Studio →
+                    <button
+                      type="button"
+                      onClick={() => handleOpenProject(proj)}
+                      className="btn-secondary btn-sm"
+                    >
+                      <span>Open studio</span>
+                      <IconArrowRight />
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleDeleteProject(proj.id)}
-                      className="btn-ghost btn-danger"
-                      style={{ fontSize: "0.8rem" }}
+                      className="btn-ghost btn-danger btn-sm"
                     >
                       Delete
                     </button>

@@ -1,15 +1,16 @@
 import { useState } from "react";
 import { compressImageToDataUrl } from "./imageUtils";
+import { IconPlus, IconUpload, IconX } from "./Icons";
 
 const ROLE_OPTIONS = ["Protagonist", "Companion", "Antagonist", "NPC", "Narrator"];
-const COLOR_PRESETS = ["#fa5c5c", "#50fa7b", "#00f0ff", "#ffb86c", "#cba6f7", "#ff4fd8", "#ffffff"];
+const COLOR_PRESETS = ["#e05a5a", "#52c48c", "#38e1f0", "#e5a95c", "#c3a1f0", "#e85ba8", "#eef4ff"];
 
 export const DEFAULT_CAST = [
   {
     id: "char-narrator",
     name: "Narrator",
     role: "Narrator",
-    color: "#c4a7ff",
+    color: "#c3a1f0",
     avatar: "",
     bio: "Omniscient story voice and scene descriptions.",
   },
@@ -17,7 +18,7 @@ export const DEFAULT_CAST = [
     id: "char-protagonist",
     name: "Protagonist",
     role: "Protagonist",
-    color: "#50fa7b",
+    color: "#52c48c",
     avatar: "",
     bio: "The player-controlled lead.",
   },
@@ -57,28 +58,29 @@ export default function CastModal({ cast, onClose, onAddCharacter, onUpdateChara
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="cast-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="cast-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Character cast">
         {/* Modal Header */}
         <div className="cast-modal-header">
           <div>
-            <h2 style={{ fontSize: "1.15rem" }}>Character Cast Manager</h2>
-            <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
-              Edit a character once to update their portrait & color across every node.
+            <h2 className="cast-modal-title">Character cast</h2>
+            <span className="cast-modal-subtitle">
+              Updates to a character sync portraits and colors across every node
             </span>
           </div>
-          <button type="button" onClick={onClose}>
-            ✕ Close
+          <button type="button" onClick={onClose} className="btn-ghost btn-icon" aria-label="Close">
+            <IconX />
           </button>
         </div>
 
         {/* Split Body: Cast List (Left) + Character Sheet (Right) */}
         <div className="cast-modal-body">
           <div className="cast-list-pane">
-            <button type="button" onClick={handleCreate} className="btn-primary" style={{ width: "100%" }}>
-              + New Character
+            <button type="button" onClick={handleCreate} className="btn-primary btn-sm" style={{ width: "100%" }}>
+              <IconPlus />
+              <span>New character</span>
             </button>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem", overflowY: "auto" }}>
+            <div className="cast-list-stack">
               {cast.map((char) => {
                 const isSelected = activeChar?.id === char.id;
                 return (
@@ -106,9 +108,9 @@ export default function CastModal({ cast, onClose, onAddCharacter, onUpdateChara
                     <div style={{ minWidth: 0, textAlign: "left" }}>
                       <div
                         style={{
-                          fontWeight: 700,
-                          fontSize: "0.86rem",
-                          color: char.color,
+                          fontWeight: 500,
+                          fontSize: "13px",
+                          color: "var(--text-main)",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
                           whiteSpace: "nowrap",
@@ -116,7 +118,7 @@ export default function CastModal({ cast, onClose, onAddCharacter, onUpdateChara
                       >
                         {char.name || "Unnamed"}
                       </div>
-                      <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>{char.role}</div>
+                      <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>{char.role}</div>
                     </div>
                   </button>
                 );
@@ -127,11 +129,11 @@ export default function CastModal({ cast, onClose, onAddCharacter, onUpdateChara
           <div className="cast-editor-pane">
             {!activeChar ? (
               <p style={{ color: "var(--text-muted)", margin: "auto" }}>
-                Create a character to start building your cast.
+                Create a character to start your cast
               </p>
             ) : (
               <>
-                <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
                   {activeChar.avatar ? (
                     <img
                       src={activeChar.avatar}
@@ -148,30 +150,40 @@ export default function CastModal({ cast, onClose, onAddCharacter, onUpdateChara
                     </span>
                   )}
 
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-                    <div style={{ display: "flex", gap: "0.45rem" }}>
-                      <label className="btn-accent" style={{ padding: "0.35rem 0.7rem", fontSize: "0.78rem", borderRadius: "7px", border: "1px solid var(--accent)", cursor: "pointer" }}>
-                        ↑ Upload Portrait
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                    <div style={{ display: "flex", gap: "8px" }}>
+                      <label
+                        className="btn-secondary btn-sm"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "8px",
+                          borderRadius: "var(--radius-control)",
+                          border: "1px solid var(--border)",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <IconUpload />
+                        <span>Upload portrait</span>
                         <input type="file" accept="image/*" onChange={handleAvatarUpload} style={{ display: "none" }} />
                       </label>
                       {activeChar.avatar && (
                         <button
                           type="button"
-                          className="btn-danger"
-                          style={{ padding: "0.35rem 0.65rem", fontSize: "0.78rem" }}
+                          className="btn-danger btn-sm"
                           onClick={() => onUpdateCharacter(activeChar.id, { avatar: "" })}
                         >
                           Remove
                         </button>
                       )}
                     </div>
-                    {avatarError && <span style={{ color: "var(--danger)", fontSize: "0.75rem" }}>{avatarError}</span>}
+                    {avatarError && <span className="field-error">{avatarError}</span>}
                   </div>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr", gap: "0.65rem" }}>
-                  <label style={{ display: "flex", flexDirection: "column", gap: "0.3rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                    Character Name
+                <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr", gap: "12px" }}>
+                  <label className="field">
+                    <span className="field-label">Character name</span>
                     <input
                       type="text"
                       value={activeChar.name}
@@ -179,8 +191,8 @@ export default function CastModal({ cast, onClose, onAddCharacter, onUpdateChara
                     />
                   </label>
 
-                  <label style={{ display: "flex", flexDirection: "column", gap: "0.3rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                    Role
+                  <label className="field">
+                    <span className="field-label">Role</span>
                     <select
                       value={activeChar.role}
                       onChange={(e) => onUpdateCharacter(activeChar.id, { role: e.target.value })}
@@ -194,40 +206,37 @@ export default function CastModal({ cast, onClose, onAddCharacter, onUpdateChara
                   </label>
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-                  <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>Signature Color</span>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+                <div className="field">
+                  <span className="field-label">Speaker color</span>
+                  <div className="cast-swatch-row">
                     {COLOR_PRESETS.map((hex) => (
                       <button
                         key={hex}
                         type="button"
                         onClick={() => onUpdateCharacter(activeChar.id, { color: hex })}
+                        className="cast-swatch-btn"
                         style={{
-                          width: "26px",
-                          height: "26px",
-                          padding: 0,
-                          borderRadius: "50%",
                           background: hex,
                           border: activeChar.color === hex ? "2px solid var(--text-main)" : "1px solid var(--border)",
                         }}
                         title={hex}
+                        aria-label={`Select color ${hex}`}
                       />
                     ))}
                     <input
                       type="color"
                       value={activeChar.color}
                       onChange={(e) => onUpdateCharacter(activeChar.id, { color: e.target.value })}
-                      style={{ width: "34px", height: "28px", padding: "2px", cursor: "pointer" }}
                       title="Custom color"
                     />
                   </div>
                 </div>
 
-                <label style={{ display: "flex", flexDirection: "column", gap: "0.3rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                  Voice / Character Notes
+                <label className="field">
+                  <span className="field-label">Voice and character notes</span>
                   <textarea
                     rows={3}
-                    placeholder="Speech quirks, faction, backstory cues..."
+                    placeholder="Speech quirks, faction, backstory cues"
                     value={activeChar.bio || ""}
                     onChange={(e) => onUpdateCharacter(activeChar.id, { bio: e.target.value })}
                     style={{ resize: "vertical" }}
@@ -237,14 +246,14 @@ export default function CastModal({ cast, onClose, onAddCharacter, onUpdateChara
                 <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "auto" }}>
                   <button
                     type="button"
-                    className="btn-danger"
+                    className="btn-danger btn-sm"
                     onClick={() => {
                       onDeleteCharacter(activeChar.id);
                       const remaining = cast.filter((c) => c.id !== activeChar.id);
                       setSelectedId(remaining[0]?.id || null);
                     }}
                   >
-                    Delete Character
+                    Delete character
                   </button>
                 </div>
               </>

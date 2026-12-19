@@ -20,6 +20,18 @@ import { compressImageToDataUrl } from "./imageUtils";
 import { autoLayoutHorizontal } from "./layoutUtils";
 import BeatListEditor from "./BeatListEditor";
 import { createBeat, getNodeBeats, getNodeLeadSpeaker } from "./beatUtils";
+import {
+  IconArrowLeft,
+  IconChevronsDownUp,
+  IconChevronsUpDown,
+  IconLayoutTree,
+  IconPlus,
+  IconRedo,
+  IconUndo,
+  IconUpload,
+  IconUsers,
+  IconX,
+} from "./Icons";
 
 const EDGE_TYPES = [
   { id: "default", label: "Curved" },
@@ -453,16 +465,16 @@ export default function StoryEditor({
         hidden: hiddenEdgeIds.has(e.id),
         labelStyle: {
           fill: "var(--text-main)",
-          fontSize: 11,
-          fontWeight: 600,
+          fontSize: 12,
+          fontWeight: 500,
           fontFamily: "var(--font-mono)",
         },
         labelBgStyle: {
           fill: "var(--bg-panel)",
           stroke: "var(--border)",
-          fillOpacity: 0.94,
+          fillOpacity: 0.96,
         },
-        labelBgPadding: [6, 4],
+        labelBgPadding: [8, 4],
         labelBgBorderRadius: 6,
       })),
     [edges, hiddenEdgeIds]
@@ -614,7 +626,7 @@ export default function StoryEditor({
         token
       );
       onProjectSaved(updated);
-      setSaveStatus("Saved to cloud!");
+      setSaveStatus("Saved to cloud");
     } catch (err) {
       setSaveStatus(`Save failed: ${err.message}`);
     }
@@ -653,67 +665,72 @@ export default function StoryEditor({
   }, []);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100vh", width: "100vw" }}>
+    <div className="editor-shell">
       {/* Studio Top Bar */}
-      <header
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          padding: "0.65rem 1.25rem",
-          background: "var(--bg-panel)",
-          borderBottom: "1px solid var(--border)",
-          gap: "1rem",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
-          <button onClick={onBack}>← Dashboard</button>
-          <div>
-            <strong style={{ fontSize: "0.95rem" }}>{project.title}</strong>
-            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-              {saveStatus || (isGuest ? "Guest Sandbox" : `Cloud Project #${project.id}`)}
-            </div>
+      <header className="editor-header">
+        <div className="editor-header-left">
+          <button type="button" onClick={onBack} className="btn-ghost btn-sm">
+            <IconArrowLeft />
+            <span>Stories</span>
+          </button>
+          <span className="editor-header-divider" aria-hidden="true" />
+          <div className="editor-project-meta">
+            <span className="editor-project-title">{project.title}</span>
+            <span className="editor-save-status">
+              {saveStatus || (isGuest ? "Guest sandbox" : `Project #${project.id}`)}
+            </span>
           </div>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <button
-            type="button"
-            onClick={handleUndo}
-            disabled={history.past.length === 0}
-            style={{ opacity: history.past.length === 0 ? 0.45 : 1, padding: "0.45rem 0.65rem" }}
-            title="Undo (Ctrl+Z)"
-          >
-            ↶
-          </button>
-          <button
-            type="button"
-            onClick={handleRedo}
-            disabled={history.future.length === 0}
-            style={{ opacity: history.future.length === 0 ? 0.45 : 1, padding: "0.45rem 0.65rem" }}
-            title="Redo (Ctrl+Y)"
-          >
-            ↷
-          </button>
+        <div className="editor-header-right">
+          <div className="editor-btn-group">
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={history.past.length === 0}
+              className="btn-ghost btn-icon"
+              title="Undo (Ctrl+Z)"
+              aria-label="Undo"
+            >
+              <IconUndo />
+            </button>
+            <button
+              type="button"
+              onClick={handleRedo}
+              disabled={history.future.length === 0}
+              className="btn-ghost btn-icon"
+              title="Redo (Ctrl+Y)"
+              aria-label="Redo"
+            >
+              <IconRedo />
+            </button>
+          </div>
 
-          <button type="button" onClick={() => setCastOpen(true)}>
-            Cast ({cast.length})
+          <button type="button" onClick={() => setCastOpen(true)} className="btn-secondary btn-sm">
+            <IconUsers />
+            <span className="tabular">Cast ({cast.length})</span>
           </button>
 
           <ThemePicker theme={theme} onChange={onThemeChange} />
 
-          <button onClick={handleAddNode} className="btn-accent">
-            + Add Node
+          <button type="button" onClick={handleAddNode} className="btn-secondary btn-sm">
+            <IconPlus />
+            <span>Add node</span>
           </button>
-          <button onClick={handleSave} className="btn-primary" title="Save Story (Ctrl+S)">
-            Save Story
+          <button
+            type="button"
+            onClick={handleSave}
+            className="btn-primary btn-sm"
+            title="Save story (Ctrl+S)"
+          >
+            Save story
           </button>
         </div>
       </header>
 
       {/* Workspace: Canvas + Right Inspector */}
-      <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
-        <div style={{ flex: 1, height: "100%" }}>
+      <div className="editor-workspace">
+        <div className="editor-canvas-wrap">
           <ReactFlow
             nodes={displayNodes}
             edges={displayEdges}
@@ -741,8 +758,8 @@ export default function StoryEditor({
             <Background
               id="grid-minor"
               variant={GRID_VARIANTS[activeThemeObj.grid] || BackgroundVariant.Dots}
-              gap={activeThemeObj.grid === "lines" ? 24 : 22}
-              size={activeThemeObj.grid === "lines" ? 1 : 1.5}
+              gap={activeThemeObj.grid === "lines" ? 24 : 24}
+              size={activeThemeObj.grid === "lines" ? 1 : 1.25}
               color="var(--dot-color)"
             />
             {activeThemeObj.grid === "lines" && (
@@ -750,134 +767,112 @@ export default function StoryEditor({
                 id="grid-major"
                 variant={BackgroundVariant.Lines}
                 gap={120}
-                size={1.2}
+                size={1}
                 color="var(--grid-major)"
               />
             )}
             <CanvasDock />
             <MiniMap nodeColor="var(--accent)" maskColor="rgba(0, 0, 0, 0.35)" />
 
-            {/* Floating Studio HUD + Tree Controls */}
+            {/* Unified Top-Left Canvas Dock (Stats & Tree Actions) */}
             <Panel position="top-left">
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.6rem",
-                  background: "var(--bg-panel)",
-                  border: "1px solid var(--border)",
-                  borderRadius: "9px",
-                  padding: "0.4rem 0.65rem",
-                  fontSize: "0.78rem",
-                  color: "var(--text-muted)",
-                  boxShadow: "var(--shadow)",
-                }}
-              >
-                <span>
-                  <strong style={{ color: "var(--text-main)" }}>{nodes.length}</strong> nodes ·{" "}
-                  <strong style={{ color: "var(--text-main)" }}>{edges.length}</strong> links
-                </span>
-                <span style={{ opacity: 0.35 }}>|</span>
+              <div className="canvas-dock" role="toolbar" aria-label="Story graph actions">
+                <div className="dock-stat">
+                  <span>
+                    <strong>{nodes.length}</strong> {nodes.length === 1 ? "node" : "nodes"}
+                  </span>
+                  <span>·</span>
+                  <span>
+                    <strong>{edges.length}</strong> {edges.length === 1 ? "link" : "links"}
+                  </span>
+                </div>
+
+                <span className="dock-divider" aria-hidden="true" />
+
                 <button
                   type="button"
+                  className="dock-btn"
                   onClick={() => handleSetAllCollapsed(false)}
-                  style={{ padding: "0.2rem 0.5rem", fontSize: "0.72rem" }}
+                  title="Expand all branches"
                 >
-                  Expand All
+                  <IconChevronsUpDown />
+                  <span>Expand all</span>
                 </button>
                 <button
                   type="button"
+                  className="dock-btn"
                   onClick={() => handleSetAllCollapsed(true)}
-                  style={{ padding: "0.2rem 0.5rem", fontSize: "0.72rem" }}
+                  title="Collapse all branches"
                 >
-                  Collapse All
+                  <IconChevronsDownUp />
+                  <span>Collapse all</span>
                 </button>
-                <span style={{ opacity: 0.35 }}>|</span>
+
+                <span className="dock-divider" aria-hidden="true" />
+
                 <button
                   type="button"
+                  className="dock-btn dock-btn-accent"
                   onClick={handleAutoArrange}
-                  className="btn-accent"
-                  style={{ padding: "0.2rem 0.55rem", fontSize: "0.72rem" }}
-                  title="Auto-arrange branches left to right"
+                  title="Arrange branches left to right"
                 >
-                  ⇄ Tidy Mindmap
+                  <IconLayoutTree />
+                  <span>Auto-arrange</span>
                 </button>
               </div>
             </Panel>
           </ReactFlow>
         </div>
 
-        {/* Right-Hand Node Inspector */}
-        <aside
-          style={{
-            width: "340px",
-            background: "var(--bg-panel)",
-            borderLeft: "1px solid var(--border)",
-            padding: "1.25rem",
-            overflowY: "auto",
-            display: "flex",
-            flexDirection: "column",
-            gap: "1.1rem",
-          }}
-        >
+        {/* Right-Hand Node & Wire Inspector */}
+        <aside className="inspector-pane">
           {selectedEdge ? (
             <>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <h3 style={{ fontSize: "1rem" }}>Wire Inspector</h3>
+              <div className="inspector-head">
+                <h3 className="inspector-title">Wire inspector</h3>
                 <button
                   type="button"
                   onClick={handleDeleteSelectedEdge}
-                  className="btn-danger"
-                  style={{ padding: "0.3rem 0.6rem", fontSize: "0.78rem" }}
+                  className="btn-danger btn-sm"
                 >
-                  Delete Wire
+                  Delete wire
                 </button>
               </div>
 
-              <div
-                style={{
-                  padding: "0.65rem 0.75rem",
-                  background: "var(--bg-app)",
-                  border: "1px solid var(--border)",
-                  borderRadius: "8px",
-                  fontSize: "0.78rem",
-                  color: "var(--text-muted)",
-                  fontFamily: "var(--font-mono)",
-                }}
-              >
-                <div>
-                  FROM:{" "}
-                  <strong style={{ color: "var(--text-main)" }}>
+              <div className="inspector-wire-card">
+                <div className="inspector-wire-row">
+                  <span className="inspector-wire-key">From</span>
+                  <span className="inspector-wire-val">
                     {(() => {
                       const src = nodes.find((n) => n.id === selectedEdge.source);
                       return src ? src.data?.title || getNodeLeadSpeaker(src.data) : selectedEdge.source;
                     })()}
-                  </strong>
+                  </span>
                 </div>
-                <div style={{ marginTop: "0.25rem" }}>
-                  TO:{" "}
-                  <strong style={{ color: "var(--text-main)" }}>
+                <div className="inspector-wire-row">
+                  <span className="inspector-wire-key">To</span>
+                  <span className="inspector-wire-val">
                     {(() => {
                       const tgt = nodes.find((n) => n.id === selectedEdge.target);
                       return tgt ? tgt.data?.title || getNodeLeadSpeaker(tgt.data) : selectedEdge.target;
                     })()}
-                  </strong>
+                  </span>
                 </div>
               </div>
 
-              <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                Wire Label
+              <label className="field">
+                <span className="field-label">Wire label</span>
                 <input
                   type="text"
-                  placeholder="e.g., +10 Trust, Secret Route..."
+                  placeholder="Trust +10, secret route"
                   value={selectedEdge.label || ""}
                   onChange={(e) => handleUpdateSelectedEdge({ label: e.target.value })}
                 />
               </label>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-                <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>Wire Shape</span>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.35rem" }}>
+              <div className="field">
+                <span className="field-label">Wire shape</span>
+                <div className="segmented-grid-3">
                   {EDGE_TYPES.map((et) => {
                     const isActive = (selectedEdge.type || "default") === et.id;
                     return (
@@ -885,13 +880,7 @@ export default function StoryEditor({
                         key={et.id}
                         type="button"
                         onClick={() => handleUpdateSelectedEdge({ type: et.id })}
-                        style={{
-                          padding: "0.38rem 0.4rem",
-                          fontSize: "0.76rem",
-                          borderColor: isActive ? "var(--accent)" : "var(--border)",
-                          color: isActive ? "var(--accent)" : "var(--text-muted)",
-                          background: isActive ? "var(--bg-hover)" : "var(--bg-app)",
-                        }}
+                        className={`segment-btn segment-btn-center ${isActive ? "is-active" : ""}`}
                       >
                         {et.label}
                       </button>
@@ -900,35 +889,65 @@ export default function StoryEditor({
                 </div>
               </div>
 
-              <label style={{ display: "flex", alignItems: "center", gap: "0.55rem", fontSize: "0.84rem", cursor: "pointer" }}>
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  fontSize: "13px",
+                  color: "var(--text-secondary)",
+                  cursor: "pointer",
+                }}
+              >
                 <input
                   type="checkbox"
                   checked={Boolean(selectedEdge.animated)}
                   onChange={(e) => handleUpdateSelectedEdge({ animated: e.target.checked })}
                 />
-                Animated flow dashes
+                <span>Animated flow dashes</span>
               </label>
             </>
           ) : !selectedNode ? (
-            <div style={{ color: "var(--text-muted)", fontSize: "0.9rem", marginTop: "2.5rem", textAlign: "center", lineHeight: 1.6 }}>
-              <p style={{ color: "var(--text-main)", fontWeight: 600, marginBottom: "0.35rem" }}>
-                Nothing Selected
+            <div className="inspector-empty">
+              <p className="inspector-empty-title">No selection</p>
+              <p className="inspector-empty-text">
+                Select a scene card to edit beats, media, and choices, or select a wire to label or restyle it.
               </p>
-              <p>Click any <strong>card</strong> to edit dialogue & media, or click any <strong>wire</strong> to label, restyle, or delete it.</p>
-              <p style={{ marginTop: "1rem", fontSize: "0.75rem", fontFamily: "var(--font-mono)" }}>
-                Ctrl+S Save · Ctrl+Z Undo · Ctrl+Y Redo
-              </p>
+
+              <div className="inspector-shortcuts">
+                <div className="shortcut-row">
+                  <span>Save story</span>
+                  <span className="shortcut-keys">
+                    <kbd className="kbd">Ctrl</kbd>
+                    <kbd className="kbd">S</kbd>
+                  </span>
+                </div>
+                <div className="shortcut-row">
+                  <span>Undo</span>
+                  <span className="shortcut-keys">
+                    <kbd className="kbd">Ctrl</kbd>
+                    <kbd className="kbd">Z</kbd>
+                  </span>
+                </div>
+                <div className="shortcut-row">
+                  <span>Redo</span>
+                  <span className="shortcut-keys">
+                    <kbd className="kbd">Ctrl</kbd>
+                    <kbd className="kbd">Y</kbd>
+                  </span>
+                </div>
+              </div>
             </div>
           ) : (
             <>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <h3 style={{ fontSize: "1rem" }}>Node Inspector</h3>
+              <div className="inspector-head">
+                <h3 className="inspector-title">Node inspector</h3>
                 <button
+                  type="button"
                   onClick={handleDeleteNode}
-                  className="btn-danger"
-                  style={{ padding: "0.3rem 0.6rem", fontSize: "0.78rem" }}
+                  className="btn-danger btn-sm"
                 >
-                  Delete Node
+                  Delete node
                 </button>
               </div>
 
@@ -946,7 +965,7 @@ export default function StoryEditor({
                   className={`inspector-tab ${inspectorTab === "media" ? "active" : ""}`}
                   onClick={() => setInspectorTab("media")}
                 >
-                  World & Media
+                  Media
                 </button>
                 <button
                   type="button"
@@ -960,9 +979,9 @@ export default function StoryEditor({
               {/* TAB 1: SCENE & DIALOGUE */}
               {inspectorTab === "scene" && (
                 <>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-                    <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>Node Type</span>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4rem" }}>
+                  <div className="field">
+                    <span className="field-label">Node type</span>
+                    <div className="segmented-grid-2">
                       {NODE_KINDS.map((k) => {
                         const isActive = (selectedNode.data.kind || "dialogue") === k.id;
                         return (
@@ -970,26 +989,24 @@ export default function StoryEditor({
                             key={k.id}
                             type="button"
                             onClick={() => updateSelectedNodeData((d) => ({ ...d, kind: k.id }))}
-                            style={{
-                              padding: "0.4rem 0.5rem",
-                              fontSize: "0.78rem",
-                              borderColor: isActive ? `var(--kind-${k.id})` : "var(--border)",
-                              color: isActive ? `var(--kind-${k.id})` : "var(--text-muted)",
-                              background: isActive ? "var(--bg-hover)" : "var(--bg-app)",
-                            }}
+                            className={`segment-btn ${isActive ? "is-active" : ""}`}
                           >
-                            {k.label}
+                            <span
+                              className="kind-dot"
+                              style={{ background: `var(--kind-${k.id})` }}
+                            />
+                            <span>{k.label}</span>
                           </button>
                         );
                       })}
                     </div>
                   </div>
 
-                  <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                    Scene Title / Beat ID
+                  <label className="field">
+                    <span className="field-label">Scene title</span>
                     <input
                       type="text"
-                      placeholder="e.g., Act I — Rainy Office"
+                      placeholder="Act I — Rainy office"
                       value={selectedNode.data.title || ""}
                       onChange={(e) =>
                         updateSelectedNodeData((d) => ({ ...d, title: e.target.value }))
@@ -997,8 +1014,8 @@ export default function StoryEditor({
                     />
                   </label>
 
-                  <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                    Scene Mood / Tone
+                  <label className="field">
+                    <span className="field-label">Mood</span>
                     <select
                       value={selectedNode.data.mood || ""}
                       onChange={(e) =>
@@ -1028,16 +1045,16 @@ export default function StoryEditor({
                     }}
                   />
 
-                  <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                    Director / Dev Notes
+                  <label className="field">
+                    <span className="field-label">Director notes</span>
                     <textarea
                       rows={2}
-                      placeholder="Camera angle, VFX cue, cutscene trigger..."
+                      placeholder="Camera angle, VFX cue, cutscene trigger"
                       value={selectedNode.data.notes || ""}
                       onChange={(e) =>
                         updateSelectedNodeData((d) => ({ ...d, notes: e.target.value }))
                       }
-                      style={{ resize: "vertical", fontSize: "0.82rem" }}
+                      style={{ resize: "vertical" }}
                     />
                   </label>
                 </>
@@ -1046,53 +1063,29 @@ export default function StoryEditor({
               {/* TAB 2: SCENE IMAGE & WORLD METADATA */}
               {inspectorTab === "media" && (
                 <>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-                    <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                      Scene Artwork / Game Screenshot
-                    </span>
+                  <div className="field">
+                    <span className="field-label">Scene artwork</span>
 
                     {selectedNode.data.image ? (
-                      <div style={{ position: "relative", borderRadius: "8px", overflow: "hidden", border: "1px solid var(--border)" }}>
-                        <img
-                          src={selectedNode.data.image}
-                          alt="Scene preview"
-                          style={{ width: "100%", height: "130px", objectFit: "cover", display: "block" }}
-                        />
+                      <div className="media-preview-box">
+                        <img src={selectedNode.data.image} alt="Scene preview" />
                         <button
                           type="button"
                           onClick={() => updateSelectedNodeData((d) => ({ ...d, image: "" }))}
-                          className="btn-danger"
-                          style={{
-                            position: "absolute",
-                            top: "6px",
-                            right: "6px",
-                            padding: "0.2rem 0.5rem",
-                            fontSize: "0.72rem",
-                            background: "rgba(0,0,0,0.78)",
-                          }}
+                          className="media-remove-btn"
                         >
                           Remove
                         </button>
                       </div>
                     ) : (
-                      <label
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "center",
-                          gap: "0.3rem",
-                          padding: "1.1rem",
-                          border: "1px dashed var(--border)",
-                          borderRadius: "8px",
-                          background: "var(--bg-app)",
-                          cursor: "pointer",
-                          textAlign: "center",
-                          fontSize: "0.8rem",
-                          color: "var(--text-muted)",
-                        }}
-                      >
-                        <strong style={{ color: "var(--accent)" }}>↑ Upload Scene Image</strong>
-                        <span style={{ fontSize: "0.72rem" }}>Auto-compressed for fast cloud saves</span>
+                      <label className="upload-dropzone">
+                        <span className="upload-dropzone-cta">
+                          <IconUpload />
+                          <span>Upload scene image</span>
+                        </span>
+                        <span className="upload-dropzone-hint">
+                          Compressed automatically for saves
+                        </span>
                         <input
                           type="file"
                           accept="image/*"
@@ -1102,26 +1095,23 @@ export default function StoryEditor({
                       </label>
                     )}
 
-                    {imageError && (
-                      <span style={{ color: "var(--danger)", fontSize: "0.76rem" }}>{imageError}</span>
-                    )}
+                    {imageError && <span className="field-error">{imageError}</span>}
 
                     <input
                       type="url"
-                      placeholder="Or paste an image URL (https://...)"
+                      placeholder="Paste image URL"
                       value={selectedNode.data.image?.startsWith("data:") ? "" : selectedNode.data.image || ""}
                       onChange={(e) =>
                         updateSelectedNodeData((d) => ({ ...d, image: e.target.value }))
                       }
-                      style={{ fontSize: "0.8rem" }}
                     />
                   </div>
 
-                  <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                    Location / Setting
+                  <label className="field">
+                    <span className="field-label">Location</span>
                     <input
                       type="text"
-                      placeholder="e.g., Sector 4 Rooftop"
+                      placeholder="Sector 4 rooftop"
                       value={selectedNode.data.location || ""}
                       onChange={(e) =>
                         updateSelectedNodeData((d) => ({ ...d, location: e.target.value }))
@@ -1129,11 +1119,11 @@ export default function StoryEditor({
                     />
                   </label>
 
-                  <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                    Audio / Music Cue
+                  <label className="field">
+                    <span className="field-label">Audio cue</span>
                     <input
                       type="text"
-                      placeholder="e.g., rain_ambience_loop.wav"
+                      placeholder="rain_ambience_loop.wav"
                       value={selectedNode.data.audioCue || ""}
                       onChange={(e) =>
                         updateSelectedNodeData((d) => ({ ...d, audioCue: e.target.value }))
@@ -1141,8 +1131,8 @@ export default function StoryEditor({
                     />
                   </label>
 
-                  <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem", fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                    Quest Tags (comma separated)
+                  <label className="field">
+                    <span className="field-label">Tags (comma separated)</span>
                     <input
                       type="text"
                       placeholder="main-quest, clue, boss-intro"
@@ -1163,67 +1153,50 @@ export default function StoryEditor({
 
               {/* TAB 3: BRANCHING CHOICES & CONDITIONS */}
               {inspectorTab === "choices" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                      Branch Outputs
-                    </span>
+                <div className="field" style={{ gap: "12px" }}>
+                  <div className="inspector-head">
+                    <span className="field-label">Branch outputs</span>
                     <button
                       type="button"
                       onClick={handleAddChoice}
-                      style={{
-                        padding: "0.28rem 0.65rem",
-                        fontSize: "0.78rem",
-                        color: "var(--choice)",
-                        borderColor: "var(--choice-handle)",
-                      }}
+                      className="btn-secondary btn-sm"
                     >
-                      + Add Choice
+                      <IconPlus />
+                      <span>Add choice</span>
                     </button>
                   </div>
 
                   {(selectedNode.data.choices || []).length === 0 ? (
-                    <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", lineHeight: 1.45 }}>
-                      0 choices = linear flow from the right handle. Add choices to branch out horizontally.
+                    <p className="inspector-empty-text">
+                      No choices yet. Without choices, the node flows linearly from its right handle.
                     </p>
                   ) : (
                     selectedNode.data.choices.map((choice) => (
-                      <div
-                        key={choice.id}
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "0.35rem",
-                          padding: "0.55rem",
-                          background: "var(--bg-app)",
-                          border: "1px solid var(--border)",
-                          borderRadius: "8px",
-                        }}
-                      >
-                        <div style={{ display: "flex", gap: "0.4rem" }}>
+                      <div key={choice.id} className="choice-editor-card">
+                        <div className="choice-editor-row">
                           <input
                             type="text"
-                            placeholder="Choice dialogue..."
+                            placeholder="Choice text"
                             value={choice.text}
                             onChange={(e) => handleChoiceTextChange(choice.id, e.target.value)}
-                            style={{ flex: 1, fontSize: "0.84rem" }}
+                            style={{ flex: 1 }}
                           />
                           <button
                             type="button"
                             onClick={() => handleDeleteChoice(choice.id)}
-                            className="btn-danger"
-                            style={{ padding: "0.3rem 0.55rem" }}
+                            className="btn-danger btn-icon"
                             title="Remove choice"
+                            aria-label="Remove choice"
                           >
-                            ×
+                            <IconX />
                           </button>
                         </div>
                         <input
                           type="text"
-                          placeholder="Optional condition (e.g., Has Keycard, Speech 12)"
+                          placeholder="Condition (Has keycard, Speech 12)"
                           value={choice.condition || ""}
                           onChange={(e) => handleChoiceConditionChange(choice.id, e.target.value)}
-                          style={{ fontSize: "0.76rem", fontFamily: "var(--font-mono)" }}
+                          style={{ fontFamily: "var(--font-mono)", fontSize: "12px" }}
                         />
                       </div>
                     ))
