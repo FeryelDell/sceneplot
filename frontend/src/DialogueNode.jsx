@@ -11,6 +11,8 @@ import {
   IconSquareStop,
   IconVolume,
 } from "./Icons";
+import { IconSwap, TextSwap } from "./MotionPrimitives";
+import { handleSheenMove } from "./motionUtils";
 
 const PREVIEW_LIMIT = 3;
 
@@ -45,6 +47,7 @@ export default function DialogueNode({ id, data, selected }) {
 
   const cardClasses = [
     "story-node",
+    "has-sheen",
     selected ? "is-selected" : "",
     isCollapsed && hasChildren ? "is-collapsed-stack" : "",
   ]
@@ -52,7 +55,12 @@ export default function DialogueNode({ id, data, selected }) {
     .join(" ");
 
   return (
-    <div className={cardClasses} style={{ "--node-kind-color": kind.color }}>
+    <div
+      className={cardClasses}
+      style={{ "--node-kind-color": kind.color }}
+      onMouseMove={handleSheenMove}
+    >
+      <span className="card-sheen" aria-hidden="true" />
       {/* Incoming wire anchor (Left — Horizontal Flow) */}
       <Handle type="target" position={Position.Left} className="node-handle" />
 
@@ -287,18 +295,24 @@ export default function DialogueNode({ id, data, selected }) {
         <div className={`node-collapse-bar ${isCollapsed ? "is-collapsed" : ""}`}>
           <button
             type="button"
-            className={`nodrag nopan node-collapse-btn ${isCollapsed ? "is-collapsed" : ""}`}
+            className={`nodrag nopan node-collapse-btn t-press ${isCollapsed ? "is-collapsed" : ""}`}
             onClick={(e) => {
               e.stopPropagation();
               data.onToggleCollapse?.(id);
             }}
           >
-            {isCollapsed ? <IconChevronRight /> : <IconChevronDown />}
-            <span>
-              {isCollapsed
-                ? `Expand (${descendantCount})`
-                : `Collapse (${descendantCount})`}
-            </span>
+            <IconSwap
+              state={isCollapsed ? "b" : "a"}
+              iconA={<IconChevronDown />}
+              iconB={<IconChevronRight />}
+            />
+            <TextSwap
+              text={
+                isCollapsed
+                  ? `Expand (${descendantCount})`
+                  : `Collapse (${descendantCount})`
+              }
+            />
           </button>
         </div>
       )}

@@ -1,9 +1,22 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { apiRequest } from "./api";
 import StoryEditor from "./StoryEditor";
 import { applyTheme, getSavedTheme } from "./themes";
 import ThemePicker from "./ThemePicker";
-import { BrandMark, IconArrowRight, IconCornerDownRight, IconPlus } from "./Icons";
+import FieldManualModal from "./FieldManualModal";
+import {
+  BrandMark,
+  IconArrowRight,
+  IconCornerDownRight,
+  IconPlay,
+  IconPlus,
+  IconRotateCcw,
+  IconX,
+} from "./Icons";
+import { IconSwap, RollingNumber, TextSwap } from "./MotionPrimitives";
+import { handleSheenMove } from "./motionUtils";
+
+const ONBOARDING_STORAGE_KEY = "sceneplot_onboarding_done";
 
 function formatUpdatedAt(isoString) {
   if (!isoString) return "Local session";
@@ -16,24 +29,247 @@ function formatUpdatedAt(isoString) {
   })}`;
 }
 
+function getInitialStagePositions(width, height) {
+  const safeW = Math.max(width || 720, 340);
+  const safeH = Math.max(height || 440, 360);
+  const compact = safeW < 640;
+
+  if (compact) {
+    return {
+      source: { x: 12, y: 12 },
+      branchA: { x: 12, y: 272 },
+      branchB: { x: 12, y: 400 },
+    };
+  }
+
+  const totalW = 304 + 68 + 292;
+  const startX = Math.max(12, Math.round((safeW - totalW) / 2));
+  const centerY = Math.max(24, Math.round((safeH - 310) / 2));
+
+  return {
+    source: { x: startX, y: Math.max(16, centerY + 12) },
+    branchA: { x: startX + 372, y: Math.max(12, centerY - 12) },
+    branchB: { x: startX + 372, y: Math.max(168, centerY + 148) },
+  };
+}
+
+function makeCubicBezier(from, to) {
+  const dx = Math.max(48, Math.abs(to.x - from.x) * 0.48);
+  return `M ${from.x.toFixed(1)} ${from.y.toFixed(1)} C ${(from.x + dx).toFixed(1)} ${from.y.toFixed(1)}, ${(to.x - dx).toFixed(1)} ${to.y.toFixed(1)}, ${to.x.toFixed(1)} ${to.y.toFixed(1)}`;
+}
+
 function LoginGraphPreview() {
+  const canvasRef = useRef(null);
+  const sourceCardRef = useRef(null);
+  const branchACardRef = useRef(null);
+  const branchBCardRef = useRef(null);
+  const choiceOpenRef = useRef(null);
+  const choiceIgnoreRef = useRef(null);
+  const dragRef = useRef(null);
+  const hasMovedRef = useRef(false);
+
+  const [positions, setPositions] = useState(() => getInitialStagePositions(720, 440));
+  const [anchors, setAnchors] = useState({ sourceW: 304, openY: 222, ignoreY: 258 });
+  const [draggingId, setDraggingId] = useState(null);
+  const [hasDragged, setHasDragged] = useState(false);
+  const [activeBranch, setActiveBranch] = useState("open");
+  const [playBeat, setPlayBeat] = useState(false);
+
+  const measureLayout = useCallback(() => {
+    const canvas = canvasRef.current;
+    const srcCard = sourceCardRef.current;
+    if (srcCard) {
+      const openBtn = choiceOpenRef.current;
+      const ignoreBtn = choiceIgnoreRef.current;
+      const srcRect = srcCard.getBoundingClientRect();
+      const openY = openBtn
+        ? openBtn.getBoundingClientRect().top - srcRect.top + openBtn.offsetHeight / 2
+        : 222;
+      const ignoreY = ignoreBtn
+        ? ignoreBtn.getBoundingClientRect().top - srcRect.top + ignoreBtn.offsetHeight / 2
+        : 258;
+      setAnchors({
+        sourceW: srcCard.offsetWidth || 304,
+        openY,
+        ignoreY,
+      });
+    }
+
+    if (canvas && !hasMovedRef.current) {
+      setPositions(getInitialStagePositions(canvas.clientWidth, canvas.clientHeight));
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    measureLayout();
+    const canvas = canvasRef.current;
+    if (!canvas || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => measureLayout());
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [measureLayout]);
+
+  function handleCardPointerDown(cardId, e) {
+    if (e.target.closest("button")) return;
+    const el = e.currentTarget;
+    el.setPointerCapture?.(e.pointerId);
+    const current = positions[cardId];
+    dragRef.current = {
+      cardId,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: current.x,
+      origY: current.y,
+      cardW: el.offsetWidth || 292,
+      cardH: el.offsetHeight || 140,
+    };
+    setDraggingId(cardId);
+  }
+
+  function handleCardPointerMove(cardId, e) {
+    const drag = dragRef.current;
+    if (!drag || drag.cardId !== cardId) return;
+    const canvas = canvasRef.current;
+    const maxW = canvas ? canvas.clientWidth : 720;
+    const maxH = canvas ? canvas.clientHeight : 440;
+    const nextX = Math.max(4, Math.min(maxW - drag.cardW - 4, drag.origX + (e.clientX - drag.startX)));
+    const nextY = Math.max(4, Math.min(maxH - drag.cardH - 4, drag.origY + (e.clientY - drag.startY)));
+
+    if (!hasMovedRef.current && (Math.abs(e.clientX - drag.startX) > 3 || Math.abs(e.clientY - drag.startY) > 3)) {
+      hasMovedRef.current = true;
+      setHasDragged(true);
+    }
+
+    setPositions((prev) => ({
+      ...prev,
+      [cardId]: { x: Math.round(nextX), y: Math.round(nextY) },
+    }));
+  }
+
+  function handleCardPointerUp(cardId, e) {
+    const drag = dragRef.current;
+    if (!drag || drag.cardId !== cardId) return;
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
+    dragRef.current = null;
+    setDraggingId(null);
+  }
+
+  function handleResetLayout() {
+    hasMovedRef.current = false;
+    setHasDragged(false);
+    const canvas = canvasRef.current;
+    setPositions(getInitialStagePositions(canvas?.clientWidth || 720, canvas?.clientHeight || 440));
+  }
+
+  const openFrom = {
+    x: positions.source.x + anchors.sourceW,
+    y: positions.source.y + anchors.openY,
+  };
+  const ignoreFrom = {
+    x: positions.source.x + anchors.sourceW,
+    y: positions.source.y + anchors.ignoreY,
+  };
+  const branchATo = {
+    x: positions.branchA.x,
+    y: positions.branchA.y + 26,
+  };
+  const branchBTo = {
+    x: positions.branchB.x,
+    y: positions.branchB.y + 26,
+  };
+
+  const pathOpen = makeCubicBezier(openFrom, branchATo);
+  const pathIgnore = makeCubicBezier(ignoreFrom, branchBTo);
+  const activePath = activeBranch === "open" ? pathOpen : pathIgnore;
+
+  const isBranchOpen = activeBranch === "open";
+
   return (
-    <div className="auth-stage" aria-hidden="true">
-      <div className="stage-toolbar tabular">
-        <span>
-          <strong>3</strong> scenes
-        </span>
-        <span>·</span>
-        <span>
-          <strong>2</strong> branches
-        </span>
-        <span>·</span>
-        <span>Act I</span>
+    <div className="auth-stage" aria-label="Interactive scene graph preview">
+      <div className="stage-top-bar">
+        <div className="stage-toolbar tabular">
+          <span>
+            <strong>
+              <RollingNumber value={3} />
+            </strong>{" "}
+            scenes
+          </span>
+          <span>·</span>
+          <span>
+            <strong>
+              <RollingNumber value={2} />
+            </strong>{" "}
+            branches
+          </span>
+          <span>·</span>
+          <span>Act I</span>
+        </div>
+
+        <div className="stage-controls">
+          {hasDragged && (
+            <button
+              type="button"
+              onClick={handleResetLayout}
+              className="stage-play-btn t-press"
+              title="Reset card positions"
+            >
+              <IconRotateCcw />
+              <span>Reset</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setPlayBeat((prev) => !prev)}
+            className={`stage-play-btn t-press ${playBeat ? "is-active" : ""}`.trim()}
+            aria-pressed={playBeat}
+          >
+            <IconSwap
+              state={playBeat ? "b" : "a"}
+              iconA={<IconPlay />}
+              iconB={<IconX size={14} />}
+            />
+            <TextSwap text={playBeat ? "Hide beat" : "Play beat"} />
+          </button>
+        </div>
       </div>
 
-      <div className="stage-graph">
+      <div ref={canvasRef} className="stage-canvas">
+        {/* Live SVG Bézier Threads + Traveling Signal Pulse */}
+        <svg className="stage-wires-svg" aria-hidden="true">
+          <path
+            d={pathOpen}
+            className={`stage-wire-path ${isBranchOpen ? "is-active" : "is-dimmed"}`}
+          />
+          <path
+            d={pathIgnore}
+            className={`stage-wire-path ${!isBranchOpen ? "is-active" : "is-dimmed"}`}
+          />
+          <path id="stage-wire-active" d={activePath} fill="none" stroke="none" />
+          <circle r="6.5" className="stage-wire-pulse-ring">
+            <animateMotion dur="1.9s" repeatCount="indefinite" rotate="auto">
+              <mpath href="#stage-wire-active" />
+            </animateMotion>
+          </circle>
+          <circle r="3.2" className="stage-wire-pulse">
+            <animateMotion dur="1.9s" repeatCount="indefinite" rotate="auto">
+              <mpath href="#stage-wire-active" />
+            </animateMotion>
+          </circle>
+        </svg>
+
         {/* Source Scene Card */}
-        <div className="stage-card is-selected">
+        <div
+          ref={sourceCardRef}
+          className={`stage-card stage-card-source has-sheen is-selected ${draggingId === "source" ? "is-dragging" : ""}`.trim()}
+          style={{ transform: `translate3d(${positions.source.x}px, ${positions.source.y}px, 0)` }}
+          onMouseMove={handleSheenMove}
+          onPointerDown={(e) => handleCardPointerDown("source", e)}
+          onPointerMove={(e) => handleCardPointerMove("source", e)}
+          onPointerUp={(e) => handleCardPointerUp("source", e)}
+          onPointerCancel={(e) => handleCardPointerUp("source", e)}
+        >
+          <span className="card-sheen" aria-hidden="true" />
           <div className="stage-card-head">
             <span className="stage-card-title">Scene 1 — Rainy office</span>
             <span className="stage-card-kind">
@@ -57,7 +293,13 @@ function LoginGraphPreview() {
             </div>
           </div>
           <div className="stage-card-choices">
-            <div className="stage-choice-row">
+            <button
+              ref={choiceOpenRef}
+              type="button"
+              onClick={() => setActiveBranch("open")}
+              className={`stage-choice-btn ${isBranchOpen ? "is-active" : ""}`.trim()}
+              aria-pressed={isBranchOpen}
+            >
               <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
                 <span className="node-choice-icon">
                   <IconCornerDownRight />
@@ -65,8 +307,14 @@ function LoginGraphPreview() {
                 Break the seal
               </span>
               <span className="stage-choice-dot" />
-            </div>
-            <div className="stage-choice-row">
+            </button>
+            <button
+              ref={choiceIgnoreRef}
+              type="button"
+              onClick={() => setActiveBranch("ignore")}
+              className={`stage-choice-btn ${!isBranchOpen ? "is-active" : ""}`.trim()}
+              aria-pressed={!isBranchOpen}
+            >
               <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
                 <span className="node-choice-icon">
                   <IconCornerDownRight />
@@ -74,74 +322,113 @@ function LoginGraphPreview() {
                 Leave it untouched
               </span>
               <span className="stage-choice-dot" />
+            </button>
+          </div>
+        </div>
+
+        {/* Branch A: The keycard */}
+        <div
+          ref={branchACardRef}
+          className={`stage-card has-sheen ${isBranchOpen ? "is-active-branch" : "is-dimmed"} ${draggingId === "branchA" ? "is-dragging" : ""}`.trim()}
+          style={{ transform: `translate3d(${positions.branchA.x}px, ${positions.branchA.y}px, 0)` }}
+          onMouseMove={handleSheenMove}
+          onClick={() => setActiveBranch("open")}
+          onPointerDown={(e) => handleCardPointerDown("branchA", e)}
+          onPointerMove={(e) => handleCardPointerMove("branchA", e)}
+          onPointerUp={(e) => handleCardPointerUp("branchA", e)}
+          onPointerCancel={(e) => handleCardPointerUp("branchA", e)}
+        >
+          <span className="card-sheen" aria-hidden="true" />
+          <span className="stage-in-port" aria-hidden="true" />
+          <div className="stage-card-head">
+            <span className="stage-card-title">The keycard</span>
+            <span className="stage-card-kind">
+              <span className="kind-dot" style={{ background: "var(--kind-dialogue)" }} />
+              Dialogue
+            </span>
+          </div>
+          <div className="stage-card-body">
+            <div className="beat-item">
+              <div className="beat-speaker-line">
+                <span className="beat-speaker-name">
+                  <span className="speaker-tick" style={{ background: "var(--kind-dialogue)" }} />
+                  Mira
+                </span>
+              </div>
+              <div>Inside is a matte-black keycard and one coordinate in Sector 4.</div>
             </div>
           </div>
         </div>
 
-        {/* Connecting Bézier Threads */}
-        <svg className="stage-wires" viewBox="0 0 64 296" fill="none">
-          <path
-            d="M0 220 C32 220, 32 74, 64 74"
-            stroke="var(--accent)"
-            strokeWidth="1.75"
-          />
-          <path
-            d="M0 256 C32 256, 32 218, 64 218"
-            stroke="var(--edge-color)"
-            strokeWidth="1.75"
-          />
-        </svg>
-
-        {/* Downstream Branch Cards */}
-        <div className="stage-branches">
-          <div className="stage-card">
-            <div className="stage-card-head">
-              <span className="stage-card-title">The keycard</span>
-              <span className="stage-card-kind">
-                <span className="kind-dot" style={{ background: "var(--kind-dialogue)" }} />
-                Dialogue
-              </span>
-            </div>
-            <div className="stage-card-body">
-              <div className="beat-item">
-                <div className="beat-speaker-line">
-                  <span className="beat-speaker-name">
-                    <span className="speaker-tick" style={{ background: "var(--kind-dialogue)" }} />
-                    Mira
-                  </span>
-                </div>
-                <div>Inside is a matte-black keycard and one coordinate in Sector 4.</div>
-              </div>
-            </div>
+        {/* Branch B: Incoming alert */}
+        <div
+          ref={branchBCardRef}
+          className={`stage-card has-sheen ${!isBranchOpen ? "is-active-branch" : "is-dimmed"} ${draggingId === "branchB" ? "is-dragging" : ""}`.trim()}
+          style={{ transform: `translate3d(${positions.branchB.x}px, ${positions.branchB.y}px, 0)` }}
+          onMouseMove={handleSheenMove}
+          onClick={() => setActiveBranch("ignore")}
+          onPointerDown={(e) => handleCardPointerDown("branchB", e)}
+          onPointerMove={(e) => handleCardPointerMove("branchB", e)}
+          onPointerUp={(e) => handleCardPointerUp("branchB", e)}
+          onPointerCancel={(e) => handleCardPointerUp("branchB", e)}
+        >
+          <span className="card-sheen" aria-hidden="true" />
+          <span className="stage-in-port" aria-hidden="true" />
+          <div className="stage-card-head">
+            <span className="stage-card-title">Incoming alert</span>
+            <span className="stage-card-kind">
+              <span className="kind-dot" style={{ background: "var(--kind-action)" }} />
+              Action
+            </span>
           </div>
-
-          <div className="stage-card">
-            <div className="stage-card-head">
-              <span className="stage-card-title">Incoming alert</span>
-              <span className="stage-card-kind">
-                <span className="kind-dot" style={{ background: "var(--kind-action)" }} />
-                Action
-              </span>
+          <div className="stage-card-body">
+            <div className="beat-sfx">
+              <span className="beat-sfx-label">SFX</span>
+              <span>Phone vibrates twice on wood</span>
             </div>
-            <div className="stage-card-body">
-              <div className="beat-sfx">
-                <span className="beat-sfx-label">SFX</span>
-                <span>Phone vibrates twice on wood</span>
+            <div className="beat-ui">
+              <div className="beat-ui-header">
+                <span>Unknown</span>
+                <span className="beat-ui-delivery">· SMS</span>
               </div>
-              <div className="beat-ui">
-                <div className="beat-ui-header">
-                  <span>Unknown</span>
-                  <span className="beat-ui-delivery">· SMS</span>
-                </div>
-                <div>Look out the window.</div>
-              </div>
+              <div>Look out the window.</div>
             </div>
           </div>
         </div>
       </div>
 
-      <div className="stage-caption">
-        <span>Switch themes above to preview the canvas</span>
+      <div className="stage-bottom-bar">
+        <div className="stage-beat-preview-wrap" data-open={playBeat ? "true" : "false"}>
+          <div className="stage-beat-preview t-panel-slide" data-open={playBeat ? "true" : "false"}>
+            <div style={{ minWidth: 0 }}>
+              <div className="stage-beat-preview-meta">
+                <TextSwap
+                  text={
+                    isBranchOpen
+                      ? "Keycard reveal · Mira (quietly)"
+                      : "SFX + Incoming SMS · Unknown"
+                  }
+                />
+              </div>
+              <div className="stage-beat-preview-text">
+                <TextSwap
+                  text={
+                    isBranchOpen
+                      ? "Inside is a matte-black keycard and one coordinate in Sector 4."
+                      : "Phone vibrates twice on wood — SMS: \"Look out the window.\""
+                  }
+                />
+              </div>
+            </div>
+            <span className="stage-beat-preview-tag">
+              <TextSwap text={isBranchOpen ? "SECTOR 4" : "SMS ALERT"} />
+            </span>
+          </div>
+        </div>
+
+        <div className="stage-caption">
+          <span>Drag cards or pick a choice to preview</span>
+        </div>
       </div>
     </div>
   );
@@ -165,11 +452,27 @@ function App() {
   const [projects, setProjects] = useState([]);
   const [newTitle, setNewTitle] = useState("");
   const [activeProject, setActiveProject] = useState(null);
+  const [guideOpen, setGuideOpen] = useState(
+    () =>
+      Boolean(localStorage.getItem("sceneplot_token")) &&
+      localStorage.getItem(ONBOARDING_STORAGE_KEY) !== "true"
+  );
 
   // Sync HTML data-theme attribute whenever theme changes
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);
+
+  const openGuideIfFirstVisit = useCallback(() => {
+    if (localStorage.getItem(ONBOARDING_STORAGE_KEY) !== "true") {
+      setGuideOpen(true);
+    }
+  }, []);
+
+  const handleCloseGuide = useCallback(() => {
+    localStorage.setItem(ONBOARDING_STORAGE_KEY, "true");
+    setGuideOpen(false);
+  }, []);
 
   useEffect(() => {
     if (!token) return;
@@ -195,6 +498,7 @@ function App() {
       setIsGuest(false);
       setEmail("");
       setPassword("");
+      openGuideIfFirstVisit();
     } catch (err) {
       setError(err.message);
     }
@@ -209,6 +513,7 @@ function App() {
         graph_data: { nodes: [], edges: [] },
       },
     ]);
+    openGuideIfFirstVisit();
   }
 
   function handleLogout() {
@@ -368,20 +673,29 @@ function App() {
   // --- SCREEN 2: STORY EDITOR CANVAS ---
   if (activeProject) {
     return (
-      <StoryEditor
-        project={activeProject}
-        isGuest={isGuest}
-        token={token}
-        theme={theme}
-        onThemeChange={setTheme}
-        onBack={() => setActiveProject(null)}
-        onProjectSaved={(updatedProject) => {
-          setActiveProject(updatedProject);
-          setProjects((prev) =>
-            prev.map((p) => (p.id === updatedProject.id ? updatedProject : p))
-          );
-        }}
-      />
+      <>
+        <StoryEditor
+          project={activeProject}
+          isGuest={isGuest}
+          token={token}
+          theme={theme}
+          onThemeChange={setTheme}
+          onOpenGuide={() => setGuideOpen(true)}
+          onBack={() => setActiveProject(null)}
+          onProjectSaved={(updatedProject) => {
+            setActiveProject(updatedProject);
+            setProjects((prev) =>
+              prev.map((p) => (p.id === updatedProject.id ? updatedProject : p))
+            );
+          }}
+        />
+        <FieldManualModal
+          open={guideOpen}
+          onClose={handleCloseGuide}
+          theme={theme}
+          onThemeChange={setTheme}
+        />
+      </>
     );
   }
 
@@ -395,6 +709,17 @@ function App() {
         </div>
 
         <div className="studio-nav-right">
+          <button
+            type="button"
+            onClick={() => setGuideOpen(true)}
+            className="guide-trigger-btn t-press"
+            title="Open Field Manual"
+            aria-label="Open Field Manual"
+          >
+            <span className="guide-q-mark" aria-hidden="true">?</span>
+            <span>Guide</span>
+          </button>
+
           <ThemePicker theme={theme} onChange={setTheme} />
 
           <div className="account-chip" title={isGuest ? "Guest sandbox" : user?.email}>
@@ -404,7 +729,7 @@ function App() {
             <span>{isGuest ? "Guest sandbox" : user?.email}</span>
           </div>
 
-          <button type="button" onClick={handleLogout} className="btn-ghost">
+          <button type="button" onClick={handleLogout} className="btn-ghost t-press">
             {isGuest ? "Exit" : "Sign out"}
           </button>
         </div>
@@ -471,7 +796,7 @@ function App() {
                       width="48"
                       height="24"
                       rx="6"
-                      fill="var(--node-bg)"
+                      fill="var(--node-solid, var(--bg-panel))"
                       stroke="var(--border-strong)"
                       strokeWidth="1"
                     />
@@ -482,7 +807,7 @@ function App() {
                       width="52"
                       height="24"
                       rx="6"
-                      fill="var(--node-bg)"
+                      fill="var(--node-solid, var(--bg-panel))"
                       stroke="var(--border-strong)"
                       strokeWidth="1"
                     />
@@ -493,7 +818,7 @@ function App() {
                       width="52"
                       height="24"
                       rx="6"
-                      fill="var(--node-bg)"
+                      fill="var(--node-solid, var(--bg-panel))"
                       stroke="var(--border-strong)"
                       strokeWidth="1"
                     />
@@ -502,7 +827,7 @@ function App() {
                       cx="188"
                       cy="18"
                       r="8"
-                      fill="var(--node-bg)"
+                      fill="var(--node-solid, var(--bg-panel))"
                       stroke="var(--kind-ending)"
                       strokeWidth="1.25"
                     />
@@ -538,6 +863,13 @@ function App() {
           </div>
         )}
       </main>
+
+      <FieldManualModal
+        open={guideOpen}
+        onClose={handleCloseGuide}
+        theme={theme}
+        onThemeChange={setTheme}
+      />
     </div>
   );
 }

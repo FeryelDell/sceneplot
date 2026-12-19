@@ -1,5 +1,13 @@
 export const THEMES = [
   {
+    id: "folio",
+    name: "Ink & Folio",
+    tagline: "Obsidian gloss & amber folio",
+    mode: "dark",
+    grid: "dots",
+    swatches: ["#0B0F16", "#E0B152", "#4EA89B", "#D64B5A"],
+  },
+  {
     id: "indie",
     name: "Indie Dev",
     tagline: "Warm charcoal desk & ember coral",
@@ -35,7 +43,7 @@ export const THEMES = [
 
 export function getSavedTheme() {
   const saved = localStorage.getItem("sceneplot_theme");
-  return THEMES.some((t) => t.id === saved) ? saved : "indie";
+  return THEMES.some((t) => t.id === saved) ? saved : "folio";
 }
 
 export function applyTheme(themeId) {

@@ -18,25 +18,38 @@ function IconBase({ size = 16, className = "", children }) {
   );
 }
 
-export function BrandMark({ size = 20 }) {
+export function BrandMark({ size = 24 }) {
   return (
     <svg
+      viewBox="0 0 32 32"
       width={size}
       height={size}
-      viewBox="0 0 24 24"
       fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      xmlns="http://www.w3.org/2000/svg"
       className="brand-glyph"
       aria-hidden="true"
     >
-      <circle cx="5" cy="12" r="2.5" />
-      <circle cx="19" cy="6" r="2.5" />
-      <circle cx="19" cy="18" r="2.5" />
-      <path d="M7.5 12h4c2 0 2-6 5-6" />
-      <path d="M7.5 12h4c2 0 2 6 5 6" />
+      <g transform="rotate(-12 4 11)">
+        <path
+          d="M5.3 6.5 H11.4 L9.6 10.7 H5.3 A1.3 1.3 0 0 1 4 9.4 V7.8 A1.3 1.3 0 0 1 5.3 6.5 Z"
+          fill="var(--accent, #E0B152)"
+        />
+        <path
+          d="M13.4 6.5 H19.6 L17.8 10.7 H11.6 Z"
+          fill="var(--accent, #E0B152)"
+        />
+        <path
+          d="M21.6 6.5 H26.7 A1.3 1.3 0 0 1 28 7.8 V9.4 A1.3 1.3 0 0 1 26.7 10.7 H19.8 Z"
+          fill="var(--accent, #E0B152)"
+        />
+      </g>
+      <rect x="4" y="13" width="24" height="15" rx="3" stroke="currentColor" strokeWidth="1.9" />
+      <path d="M9.5 20.5 H14.5" stroke="var(--accent, #E0B152)" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M14.5 20.5 C17.5 20.5 18 17 22.5 17" stroke="var(--accent, #E0B152)" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M14.5 20.5 C17.5 20.5 18 24 22.5 24" stroke="var(--accent, #E0B152)" strokeWidth="1.8" strokeLinecap="round" />
+      <circle cx="9.5" cy="20.5" r="1.5" fill="var(--accent, #E0B152)" />
+      <circle cx="22.5" cy="17" r="1.5" fill="var(--accent, #E0B152)" />
+      <circle cx="22.5" cy="24" r="1.5" fill="var(--accent, #E0B152)" />
     </svg>
   );
 }
@@ -255,6 +268,23 @@ export function IconCheck({ size = 16 }) {
   return (
     <IconBase size={size}>
       <polyline points="20 6 9 17 4 12" />
+    </IconBase>
+  );
+}
+
+export function IconPlay({ size = 14 }) {
+  return (
+    <IconBase size={size}>
+      <polygon points="6 4 20 12 6 20 6 4" />
+    </IconBase>
+  );
+}
+
+export function IconRotateCcw({ size = 14 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path d="M3 3v5h5" />
     </IconBase>
   );
 }

@@ -32,6 +32,7 @@ import {
   IconUsers,
   IconX,
 } from "./Icons";
+import { PanelReveal, RollingNumber, TextSwap } from "./MotionPrimitives";
 
 const EDGE_TYPES = [
   { id: "default", label: "Curved" },
@@ -268,6 +269,7 @@ export default function StoryEditor({
   token,
   theme,
   onThemeChange,
+  onOpenGuide,
   onBack,
   onProjectSaved,
 }) {
@@ -289,6 +291,12 @@ export default function StoryEditor({
   const [inspectorTab, setInspectorTab] = useState("scene");
   const [imageError, setImageError] = useState("");
   const [saveStatus, setSaveStatus] = useState("");
+
+  const inspectorKey = selectedEdgeId
+    ? `edge-${selectedEdgeId}`
+    : selectedNodeId
+      ? `node-${selectedNodeId}`
+      : "empty";
 
   // Undo / Redo snapshot stack (capped at 40 steps)
   const [history, setHistory] = useState({ past: [], future: [] });
@@ -677,7 +685,9 @@ export default function StoryEditor({
           <div className="editor-project-meta">
             <span className="editor-project-title">{project.title}</span>
             <span className="editor-save-status">
-              {saveStatus || (isGuest ? "Guest sandbox" : `Project #${project.id}`)}
+              <TextSwap
+                text={saveStatus || (isGuest ? "Guest sandbox" : `Project #${project.id}`)}
+              />
             </span>
           </div>
         </div>
@@ -688,7 +698,7 @@ export default function StoryEditor({
               type="button"
               onClick={handleUndo}
               disabled={history.past.length === 0}
-              className="btn-ghost btn-icon"
+              className="btn-ghost btn-icon t-press t-press--icon"
               title="Undo (Ctrl+Z)"
               aria-label="Undo"
             >
@@ -698,7 +708,7 @@ export default function StoryEditor({
               type="button"
               onClick={handleRedo}
               disabled={history.future.length === 0}
-              className="btn-ghost btn-icon"
+              className="btn-ghost btn-icon t-press t-press--icon"
               title="Redo (Ctrl+Y)"
               aria-label="Redo"
             >
@@ -706,21 +716,36 @@ export default function StoryEditor({
             </button>
           </div>
 
-          <button type="button" onClick={() => setCastOpen(true)} className="btn-secondary btn-sm">
+          <button type="button" onClick={() => setCastOpen(true)} className="btn-secondary btn-sm t-press">
             <IconUsers />
-            <span className="tabular">Cast ({cast.length})</span>
+            <span className="tabular">
+              Cast (<RollingNumber value={cast.length} />)
+            </span>
           </button>
 
           <ThemePicker theme={theme} onChange={onThemeChange} />
 
-          <button type="button" onClick={handleAddNode} className="btn-secondary btn-sm">
+          {onOpenGuide && (
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              className="guide-trigger-btn t-press"
+              title="Open Field Manual"
+              aria-label="Open Field Manual"
+            >
+              <span className="guide-q-mark" aria-hidden="true">?</span>
+              <span>Guide</span>
+            </button>
+          )}
+
+          <button type="button" onClick={handleAddNode} className="btn-secondary btn-sm t-press">
             <IconPlus />
             <span>Add node</span>
           </button>
           <button
             type="button"
             onClick={handleSave}
-            className="btn-primary btn-sm"
+            className="btn-primary btn-sm t-press"
             title="Save story (Ctrl+S)"
           >
             Save story
@@ -779,11 +804,17 @@ export default function StoryEditor({
               <div className="canvas-dock" role="toolbar" aria-label="Story graph actions">
                 <div className="dock-stat">
                   <span>
-                    <strong>{nodes.length}</strong> {nodes.length === 1 ? "node" : "nodes"}
+                    <strong>
+                      <RollingNumber value={nodes.length} />
+                    </strong>{" "}
+                    {nodes.length === 1 ? "node" : "nodes"}
                   </span>
                   <span>·</span>
                   <span>
-                    <strong>{edges.length}</strong> {edges.length === 1 ? "link" : "links"}
+                    <strong>
+                      <RollingNumber value={edges.length} />
+                    </strong>{" "}
+                    {edges.length === 1 ? "link" : "links"}
                   </span>
                 </div>
 
@@ -826,7 +857,8 @@ export default function StoryEditor({
 
         {/* Right-Hand Node & Wire Inspector */}
         <aside className="inspector-pane">
-          {selectedEdge ? (
+          <PanelReveal key={inspectorKey} className="inspector-reveal-shell">
+            {selectedEdge ? (
             <>
               <div className="inspector-head">
                 <h3 className="inspector-title">Wire inspector</h3>
@@ -1205,18 +1237,18 @@ export default function StoryEditor({
               )}
             </>
           )}
+          </PanelReveal>
         </aside>
       </div>
 
-      {castOpen && (
-        <CastModal
-          cast={cast}
-          onClose={() => setCastOpen(false)}
-          onAddCharacter={handleAddCharacter}
-          onUpdateCharacter={handleUpdateCharacter}
-          onDeleteCharacter={handleDeleteCharacter}
-        />
-      )}
+      <CastModal
+        open={castOpen}
+        cast={cast}
+        onClose={() => setCastOpen(false)}
+        onAddCharacter={handleAddCharacter}
+        onUpdateCharacter={handleUpdateCharacter}
+        onDeleteCharacter={handleDeleteCharacter}
+      />
     </div>
   );
 }

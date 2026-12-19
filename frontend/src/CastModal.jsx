@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { compressImageToDataUrl } from "./imageUtils";
 import { IconPlus, IconUpload, IconX } from "./Icons";
+import { useAnimatedPresence } from "./motionUtils";
 
 const ROLE_OPTIONS = ["Protagonist", "Companion", "Antagonist", "NPC", "Narrator"];
 const COLOR_PRESETS = ["#e05a5a", "#52c48c", "#38e1f0", "#e5a95c", "#c3a1f0", "#e85ba8", "#eef4ff"];
@@ -24,10 +25,22 @@ export const DEFAULT_CAST = [
   },
 ];
 
-export default function CastModal({ cast, onClose, onAddCharacter, onUpdateCharacter, onDeleteCharacter }) {
+export default function CastModal({ open = true, cast, onClose, onAddCharacter, onUpdateCharacter, onDeleteCharacter }) {
   const [selectedId, setSelectedId] = useState(cast[0]?.id || null);
   const [avatarError, setAvatarError] = useState("");
+  const { mounted, stateClass } = useAnimatedPresence(open, "--modal-close-dur", 150);
   const activeChar = cast.find((c) => c.id === selectedId) || cast[0] || null;
+
+  useEffect(() => {
+    if (!open) return;
+    function onKeyDown(e) {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
+  if (!mounted) return null;
 
   function handleCreate() {
     const newChar = {
@@ -57,8 +70,14 @@ export default function CastModal({ cast, onClose, onAddCharacter, onUpdateChara
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="cast-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Character cast">
+    <div className={`modal-backdrop ${stateClass}`.trim()} onClick={onClose}>
+      <div
+        className={`cast-modal t-modal ${stateClass}`.trim()}
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Character cast"
+      >
         {/* Modal Header */}
         <div className="cast-modal-header">
           <div>

@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { THEMES } from "./themes";
 import { IconCheck, IconChevronDown, IconChevronUp } from "./Icons";
+import { IconSwap } from "./MotionPrimitives";
+import { useAnimatedPresence } from "./motionUtils";
 
 export default function ThemePicker({ theme, onChange }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
   const current = THEMES.find((t) => t.id === theme) || THEMES[0];
+  const { mounted, stateClass } = useAnimatedPresence(open, "--dropdown-close-dur", 150);
 
   // Close popover when clicking outside or pressing Escape
   useEffect(() => {
@@ -33,8 +36,9 @@ export default function ThemePicker({ theme, onChange }) {
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className="theme-trigger"
+        className="theme-trigger t-press"
         aria-expanded={open}
+        aria-haspopup="menu"
       >
         <span className="swatch-dots" aria-hidden="true">
           {current.swatches.slice(1, 4).map((hex, i) => (
@@ -43,16 +47,26 @@ export default function ThemePicker({ theme, onChange }) {
         </span>
         <span>{current.name}</span>
         <span className="theme-trigger-chevron">
-          {open ? <IconChevronUp /> : <IconChevronDown />}
+          <IconSwap
+            state={open ? "b" : "a"}
+            iconA={<IconChevronDown />}
+            iconB={<IconChevronUp />}
+          />
         </span>
       </button>
 
-      {open && (
-        <div className="theme-popover" role="menu" aria-label="Theme">
-          <div className="theme-popover-title">Theme</div>
+      {mounted && (
+        <div
+          className={`theme-popover t-dropdown ${stateClass}`.trim()}
+          data-origin="top-right"
+          role="menu"
+          aria-label="Theme"
+        >
+          <div className="theme-popover-title">Studio theme</div>
           <div className="theme-grid">
-            {THEMES.map((t) => {
+            {THEMES.map((t, idx) => {
               const isActive = t.id === current.id;
+              const isFeatured = idx === 0;
               return (
                 <button
                   key={t.id}
@@ -63,7 +77,7 @@ export default function ThemePicker({ theme, onChange }) {
                     onChange(t.id);
                     setOpen(false);
                   }}
-                  className={`theme-card ${isActive ? "active" : ""}`}
+                  className={`theme-card t-press ${isActive ? "active" : ""} ${isFeatured ? "is-featured" : ""}`.trim()}
                 >
                   <div
                     className="theme-preview"
