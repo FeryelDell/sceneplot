@@ -159,21 +159,125 @@ export function PanelReveal({ className = "", children }) {
   );
 }
 
-const SHARD_SPECS = [
-  { poly: "0% 0%, 24% 0%, 16% 54%, 0% 44%", tx: -34, ty: -22, rot: -42, delay: 0 },
-  { poly: "24% 0%, 50% 0%, 42% 48%, 16% 54%", tx: -14, ty: -32, rot: -18, delay: 8 },
-  { poly: "50% 0%, 78% 0%, 70% 52%, 42% 48%", tx: 16, ty: -30, rot: 22, delay: 4 },
-  { poly: "78% 0%, 100% 0%, 100% 48%, 70% 52%", tx: 36, ty: -20, rot: 46, delay: 12 },
-  { poly: "0% 44%, 16% 54%, 22% 100%, 0% 100%", tx: -38, ty: 14, rot: -52, delay: 6 },
-  { poly: "16% 54%, 42% 48%, 48% 100%, 22% 100%", tx: -12, ty: 24, rot: -26, delay: 14 },
-  { poly: "42% 48%, 70% 52%, 74% 100%, 48% 100%", tx: 14, ty: 26, rot: 28, delay: 10 },
-  { poly: "70% 52%, 100% 48%, 100% 100%, 74% 100%", tx: 38, ty: 16, rot: 54, delay: 16 },
-  { poly: "34% 26%, 56% 18%, 62% 72%, 38% 76%", tx: 4, ty: -18, rot: 34, delay: 2 },
-  { poly: "12% 28%, 34% 26%, 38% 76%, 10% 72%", tx: -22, ty: 4, rot: -34, delay: 18 },
+// Exact planar 16-shard radial glass-fracture tessellation centered at off-center impact O = (42%, 52%)
+// Mixes 4 larger anchor chunks, 6 jagged medium wedges, and 6 fine needle/splinter shards (exact 100.0% area).
+const FRACTURE_ORIGIN = [42, 52];
+
+const FRACTURE_VERTS = {
+  TL: [0, 0], T1: [30, 0], T2: [47, 0], T3: [66, 0], TR: [100, 0],
+  R1: [100, 46], R2: [100, 78], BR: [100, 100],
+  B2: [64, 100], B1: [34, 100], BL: [0, 100],
+  L1: [0, 64], L2: [0, 36],
+  O: FRACTURE_ORIGIN,
+  A: [24, 34], B: [41, 28], C: [54, 32], D: [68, 44],
+  E: [62, 68], F: [44, 76], G: [24, 68], H: [32, 50],
+};
+
+const FRACTURE_POLYS = [
+  ["TL", "T1", "A", "L2"],      // Anchor chunk (NW)
+  ["T1", "T2", "B", "A"],       // Medium wedge (N-NW)
+  ["B", "T2", "C"],             // Needle splinter (Top seam)
+  ["T2", "T3", "D", "C"],       // Medium wedge (N-NE)
+  ["T3", "TR", "R1", "D"],      // Anchor chunk (NE)
+  ["D", "R1", "R2", "E"],       // Anchor chunk (E)
+  ["E", "R2", "BR", "B2"],      // Medium wedge (SE)
+  ["F", "E", "B2", "B1"],       // Medium wedge (S-SE)
+  ["G", "F", "B1"],             // Needle splinter (Bottom seam)
+  ["L1", "G", "B1", "BL"],      // Anchor chunk (SW)
+  ["L2", "A", "H", "G", "L1"],  // Jagged medium wedge (W)
+  ["O", "H", "A"],              // Tiny core splinter (WNW)
+  ["O", "A", "B"],              // Fine core splinter (NNW)
+  ["O", "B", "C", "D"],         // Sharp core splinter (NE)
+  ["O", "D", "E", "F"],         // Medium core wedge (SE)
+  ["O", "F", "G", "H"],         // Fine core splinter (SW)
 ];
 
-function spawnGlassShatterBurst(rect) {
-  if (typeof document === "undefined" || !rect || !rect.width || !rect.height) return;
+const SHARD_SPECS = FRACTURE_POLYS.map((keys, idx) => {
+  const pts = keys.map((k) => FRACTURE_VERTS[k]);
+  // Polygon area (%^2 out of 10000) & centroid
+  let area2 = 0;
+  let cx = 0;
+  let cy = 0;
+  for (let i = 0; i < pts.length; i += 1) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[(i + 1) % pts.length];
+    const cross = x0 * y1 - x1 * y0;
+    area2 += cross;
+    cx += (x0 + x1) * cross;
+    cy += (y0 + y1) * cross;
+  }
+  const areaPct = Math.abs(area2) / 200; // 0..100%
+  const centX = area2 !== 0 ? cx / (3 * area2) : 50;
+  const centY = area2 !== 0 ? cy / (3 * area2) : 50;
+
+  const dx = centX - FRACTURE_ORIGIN[0];
+  const dy = centY - FRACTURE_ORIGIN[1];
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+
+  // Larger chunks drift shorter & slower; smaller needle splinters drift further & faster
+  const isAnchor = areaPct >= 9.0;
+  const isSplinter = areaPct < 4.0;
+  const travel = isAnchor
+    ? 4.5 + (idx % 3) * 2.0        // 4.5px..8.5px
+    : isSplinter
+      ? 12.0 + (idx % 4) * 2.5     // 12px..19.5px
+      : 8.0 + (idx % 3) * 2.2;     // 8px..12.4px
+
+  const tx = Number((ux * travel).toFixed(1));
+  const ty = Number((uy * travel * 0.85).toFixed(1));
+  const spinDir = idx % 2 === 0 ? 1 : -1;
+  const rotMag = isAnchor
+    ? 2.5 + (idx % 3) * 1.4        // 2.5deg..5.3deg
+    : isSplinter
+      ? 9.5 + (idx % 4) * 2.6      // 9.5deg..17.3deg
+      : 5.5 + (idx % 3) * 2.0;     // 5.5deg..9.5deg
+  const rot = Number((spinDir * rotMag).toFixed(1));
+  const dur = isAnchor ? 375 : isSplinter ? 305 : 345;
+  const delay = isSplinter ? 62 + (idx % 3) * 8 : isAnchor ? 72 + (idx % 3) * 10 : 66 + (idx % 3) * 9;
+  const endScale = isAnchor ? 0.95 : isSplinter ? 0.86 : 0.91;
+
+  return {
+    poly: pts.map(([x, y]) => `${x}% ${y}%`).join(", "),
+    tx,
+    ty,
+    rot,
+    dur,
+    delay,
+    endScale,
+    tier: isAnchor ? "anchor" : isSplinter ? "splinter" : "wedge",
+  };
+});
+
+// Build interior hairline crack SVG path directly from all unique internal fracture edges
+const FRACTURE_CRACK_PATHS = (() => {
+  const edgeCount = new Map();
+  for (const keys of FRACTURE_POLYS) {
+    for (let i = 0; i < keys.length; i += 1) {
+      const a = keys[i];
+      const b = keys[(i + 1) % keys.length];
+      const sig = a < b ? `${a}|${b}` : `${b}|${a}`;
+      edgeCount.set(sig, (edgeCount.get(sig) || 0) + 1);
+    }
+  }
+  const segs = [];
+  edgeCount.forEach((count, sig) => {
+    if (count < 2) return; // Interior seam edges only
+    const [a, b] = sig.split("|");
+    const [x1, y1] = FRACTURE_VERTS[a];
+    const [x2, y2] = FRACTURE_VERTS[b];
+    segs.push(`M ${x1},${y1} L ${x2},${y2}`);
+  });
+  return segs.join(" ");
+})();
+
+function spawnGlassShatterBurst(btnEl) {
+  if (typeof document === "undefined" || !btnEl) return;
+  const rect = btnEl.getBoundingClientRect();
+  if (!rect || !rect.width || !rect.height) return;
+
+  const computedRadius = window.getComputedStyle(btnEl).borderRadius || "8px";
   const host = document.createElement("div");
   host.className = "t-shatter-overlay";
   host.setAttribute("aria-hidden", "true");
@@ -181,32 +285,47 @@ function spawnGlassShatterBurst(rect) {
   host.style.top = `${rect.top}px`;
   host.style.width = `${rect.width}px`;
   host.style.height = `${rect.height}px`;
+  host.style.borderRadius = computedRadius;
+
+  // 0ms–65ms: Crisp irregular radial hairline fracture flash strictly inside button silhouette
+  const crackSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  crackSvg.setAttribute("class", "t-shatter-cracks");
+  crackSvg.setAttribute("viewBox", "0 0 100 100");
+  crackSvg.setAttribute("preserveAspectRatio", "none");
+  const crackPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  crackPath.setAttribute("d", FRACTURE_CRACK_PATHS);
+  crackPath.setAttribute("vector-effect", "non-scaling-stroke");
+  crackSvg.appendChild(crackPath);
+  host.appendChild(crackSvg);
 
   const flash = document.createElement("span");
   flash.className = "t-shatter-flash";
   host.appendChild(flash);
 
+  // 65ms–440ms: 16 irregular radial shards gently separate internally & dissolve cleanly
   for (const spec of SHARD_SPECS) {
-    const shard = document.createElement("span");
-    shard.className = "t-shatter-shard";
-    shard.style.clipPath = `polygon(${spec.poly})`;
-    shard.style.setProperty("--tx", `${spec.tx}px`);
-    shard.style.setProperty("--ty", `${spec.ty}px`);
-    shard.style.setProperty("--rot", `${spec.rot}deg`);
-    shard.style.setProperty("--delay", `${spec.delay}ms`);
-    host.appendChild(shard);
+    const piece = document.createElement("span");
+    piece.className = `t-shatter-piece t-shatter-piece--${spec.tier}`;
+    piece.style.clipPath = `polygon(${spec.poly})`;
+    piece.style.setProperty("--tx", `${spec.tx}px`);
+    piece.style.setProperty("--ty", `${spec.ty}px`);
+    piece.style.setProperty("--rot", `${spec.rot}deg`);
+    piece.style.setProperty("--dur", `${spec.dur}ms`);
+    piece.style.setProperty("--delay", `${spec.delay}ms`);
+    piece.style.setProperty("--end-scale", `${spec.endScale}`);
+    host.appendChild(piece);
   }
 
   document.body.appendChild(host);
   window.setTimeout(() => {
     host.remove();
-  }, 400);
+  }, 500);
 }
 
 /**
  * 1. HoldToConfirmButton — Press-and-hold destructive safety control.
  * Fills a crimson scaleX bar over `duration` (750ms); releasing early drains back smoothly (180ms);
- * completing the hold locks at 100% and bursts into a detached glass-shatter animation (340ms).
+ * completing the hold locks at 100% and triggers a refined 15-piece internal glass fracture (~420ms).
  */
 export function HoldToConfirmButton({
   onConfirm,
@@ -254,19 +373,18 @@ export function HoldToConfirmButton({
         return;
       }
 
-      const rect = btnRef.current?.getBoundingClientRect();
       setPhase("shattering");
-      spawnGlassShatterBurst(rect);
+      spawnGlassShatterBurst(btnRef.current);
 
-      // Fire confirm right after the initial fracture flash while detached shards finish flying
+      // Fire confirm right after the 65ms hairline crack flash while detached mosaic finishes dissolving
       confirmTimerRef.current = setTimeout(() => {
         onConfirm?.();
-      }, 85);
+      }, 80);
 
       // Reset cleanly if the button stays mounted (e.g., interactive demo card)
       resetTimerRef.current = setTimeout(() => {
         setPhase("idle");
-      }, 360);
+      }, 440);
     }, duration);
   }, [disabled, duration, isShattering, onConfirm]);
 
@@ -312,7 +430,8 @@ export function HoldToConfirmButton({
     <button
       ref={btnRef}
       type="button"
-      disabled={disabled || isShattering}
+      disabled={disabled}
+      aria-disabled={disabled || isShattering || undefined}
       title={title}
       aria-label={ariaLabel || (typeof children === "string" ? `${children} (hold to confirm)` : "Hold to delete")}
       className={`t-hold-btn btn-danger ${isHolding ? "is-holding" : ""} ${isShattering ? "is-shattering" : ""} ${className}`.trim()}

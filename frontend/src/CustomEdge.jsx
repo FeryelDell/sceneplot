@@ -1,0 +1,122 @@
+import {
+  BaseEdge,
+  EdgeLabelRenderer,
+  getBezierPath,
+  getSmoothStepPath,
+  getStraightPath,
+} from "@xyflow/react";
+
+export default function CustomEdge({
+  id,
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  sourcePosition,
+  targetPosition,
+  label,
+  data,
+  selected,
+  animated,
+  markerEnd,
+  type,
+  style,
+}) {
+  const shape = type || "default";
+  const pathParams = {
+    sourceX,
+    sourceY,
+    sourcePosition,
+    targetX,
+    targetY,
+    targetPosition,
+  };
+
+  let edgePath;
+  let labelX;
+  let labelY;
+
+  if (shape === "smoothstep") {
+    [edgePath, labelX, labelY] = getSmoothStepPath({ ...pathParams, borderRadius: 12 });
+  } else if (shape === "straight") {
+    [edgePath, labelX, labelY] = getStraightPath(pathParams);
+  } else {
+    [edgePath, labelX, labelY] = getBezierPath(pathParams);
+  }
+
+  const wireColor = data?.color || "";
+  const lineStyle = data?.lineStyle || (animated ? "flow" : "solid");
+  const strokeColor = wireColor || (selected ? "var(--accent)" : "var(--edge-color)");
+  const glowColor = wireColor || "var(--accent)";
+  const trimmedLabel = typeof label === "string" ? label.trim() : "";
+
+  const strokeDasharray =
+    lineStyle === "dashed" ? "7 5" : lineStyle === "flow" ? "6 5" : undefined;
+
+  const pathClasses = [
+    "story-edge-path",
+    lineStyle === "flow" ? "is-flow" : "",
+    lineStyle === "dashed" ? "is-dashed" : "",
+    wireColor ? "has-custom-color" : "",
+    selected ? "is-selected" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <g
+      className={`story-edge-group ${selected ? "is-selected" : ""} ${wireColor ? "has-custom-color" : ""}`.trim()}
+      style={{
+        "--wire-color": strokeColor,
+        "--wire-glow": glowColor,
+      }}
+    >
+      {/* Subtle under-glow path visible on hover & selected */}
+      <path
+        d={edgePath}
+        fill="none"
+        className="story-edge-glow"
+        stroke={glowColor}
+        strokeWidth={selected ? 7 : 6}
+        strokeLinecap="round"
+      />
+
+      <BaseEdge
+        id={id}
+        path={edgePath}
+        markerEnd={markerEnd}
+        interactionWidth={24}
+        className={pathClasses}
+        style={{
+          ...style,
+          stroke: strokeColor,
+          strokeWidth: selected ? 2.6 : wireColor ? 2.15 : 1.85,
+          strokeDasharray,
+        }}
+      />
+
+      {trimmedLabel && (
+        <EdgeLabelRenderer>
+          <button
+            type="button"
+            className={`nodrag nopan story-edge-label ${selected ? "is-selected" : ""} ${wireColor ? "has-custom-color" : ""}`.trim()}
+            style={{
+              "--wire-color": wireColor || "var(--accent)",
+              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+            }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              data?.onSelectEdge?.(id);
+            }}
+            title={`Select wire: ${trimmedLabel}`}
+          >
+            <span className="story-edge-label-dot" aria-hidden="true" />
+            <span className="story-edge-label-text">{trimmedLabel}</span>
+          </button>
+        </EdgeLabelRenderer>
+      )}
+    </g>
+  );
+}

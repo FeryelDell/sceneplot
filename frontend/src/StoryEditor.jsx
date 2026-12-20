@@ -5,12 +5,15 @@ import {
   BackgroundVariant,
   MiniMap,
   addEdge,
+  reconnectEdge,
   useNodesState,
   useEdgesState,
+  useReactFlowStoreApi,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { apiRequest } from "./api";
-import DialogueNode from "./DialogueNode";
+import CustomEdge from "./CustomEdge";
+import DialogueNode, { NodeKindGlyph } from "./DialogueNode";
 import ThemePicker from "./ThemePicker";
 import CanvasDock from "./CanvasDock";
 import CastModal from "./CastModal";
@@ -21,11 +24,13 @@ import BeatListEditor from "./BeatListEditor";
 import { createBeat, getNodeBeats, getNodeLeadSpeaker } from "./beatUtils";
 import { createBlankStarterGraph, createDemoGraph } from "./demoScript";
 import {
+  BrandMark,
   IconArrowLeft,
   IconChevronLeft,
   IconChevronRight,
   IconChevronsDownUp,
   IconChevronsUpDown,
+  IconCopy,
   IconDownload,
   IconFileText,
   IconGitBranch,
@@ -177,12 +182,100 @@ const EDGE_TYPES = [
   { id: "straight", label: "Straight" },
 ];
 
+const WIRE_COLOR_PRESETS = [
+  { id: "default", label: "Default", hint: "Theme neutral", value: "" },
+  { id: "amber", label: "Amber", hint: "Main path", value: "#F0B94B" },
+  { id: "crimson", label: "Crimson", hint: "Danger / Lockout", value: "#E05263" },
+  { id: "emerald", label: "Emerald", hint: "Reward / Safe", value: "#4EA89B" },
+  { id: "slate", label: "Slate-Blue", hint: "Investigation / Lore", value: "#7EA6F6" },
+  { id: "violet", label: "Violet", hint: "Secret / Hidden", value: "#9D7BFF" },
+  { id: "coral", label: "Coral", hint: "Timed / Urgent", value: "#F07B3F" },
+];
+
+const WIRE_STYLES = [
+  { id: "solid", label: "Solid" },
+  { id: "dashed", label: "Dashed" },
+  { id: "flow", label: "Flow" },
+];
+
+function resolveWireLineStyle(edge) {
+  if (edge?.data?.lineStyle) return edge.data.lineStyle;
+  return edge?.animated ? "flow" : "solid";
+}
+
+const edgeTypes = {
+  default: CustomEdge,
+  smoothstep: CustomEdge,
+  straight: CustomEdge,
+  story: CustomEdge,
+};
+
+/**
+ * Bulletproof watchdog mounted inside <ReactFlow> that clears any stuck/ghost marquee selection
+ * if pointer release happens outside the pane, over floating controls, on blur, or with no buttons held.
+ */
+function MarqueeSelectionWatchdog() {
+  const { optionsStore, selectionStore } = useReactFlowStoreApi();
+
+  useEffect(() => {
+    function clearIfStuck() {
+      const isActive = Boolean(optionsStore.getState().userSelectionActive);
+      const hasRect = Boolean(selectionStore.getState().userSelectionRect);
+      if (isActive || hasRect) {
+        optionsStore.setState({ userSelectionActive: false });
+        selectionStore.setState({ userSelectionRect: null });
+      }
+    }
+
+    function onPointerMove(e) {
+      if (e.buttons === 0) {
+        clearIfStuck();
+      }
+    }
+
+    function onKeyDown(e) {
+      if (e.key === "Escape") {
+        clearIfStuck();
+      }
+    }
+
+    function onVisibilityChange() {
+      if (document.hidden) {
+        clearIfStuck();
+      }
+    }
+
+    window.addEventListener("pointerup", clearIfStuck);
+    window.addEventListener("mouseup", clearIfStuck);
+    window.addEventListener("pointercancel", clearIfStuck);
+    window.addEventListener("blur", clearIfStuck);
+    window.addEventListener("contextmenu", clearIfStuck);
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      window.removeEventListener("pointerup", clearIfStuck);
+      window.removeEventListener("mouseup", clearIfStuck);
+      window.removeEventListener("pointercancel", clearIfStuck);
+      window.removeEventListener("blur", clearIfStuck);
+      window.removeEventListener("contextmenu", clearIfStuck);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [optionsStore, selectionStore]);
+
+  return null;
+}
+
 const MOOD_OPTIONS = [
   { value: "", label: "None" },
   { value: "Neutral", label: "Neutral", swatch: "#8B96AA" },
   { value: "Tense", label: "Tense", swatch: "#F07B3F" },
   { value: "Mysterious", label: "Mysterious", swatch: "#9D7BFF" },
   { value: "Angry", label: "Angry", swatch: "#E5484D" },
+  { value: "Cold", label: "Cold / Distant", swatch: "#A8DCFF" },
   { value: "Hopeful", label: "Hopeful", swatch: "#4EC99B" },
   { value: "Melancholic", label: "Melancholic", swatch: "#5B8DEF" },
   { value: "Urgent", label: "Urgent", swatch: "#FF6B4A" },
@@ -338,6 +431,7 @@ export default function StoryEditor({
   onThemeChange,
   onOpenGuide,
   onBack,
+  onGoHome,
   onProjectSaved,
 }) {
   const initialGraph = useMemo(
@@ -359,6 +453,7 @@ export default function StoryEditor({
   const [selectedNodeIds, setSelectedNodeIds] = useState([]);
   const [selectedEdgeId, setSelectedEdgeId] = useState(null);
   const [isSpacePanning, setIsSpacePanning] = useState(false);
+  const [isConnecting, setIsConnecting] = useState(false);
   const [inspectorTab, setInspectorTab] = useState("scene");
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   const [imageError, setImageError] = useState("");
@@ -383,6 +478,8 @@ export default function StoryEditor({
   const editTickRef = useRef(0);
   const saveResetTimerRef = useRef(null);
   const wasLoadingRef = useRef(isLoading);
+  const clipboardFallbackRef = useRef(null);
+  const pasteCascadeRef = useRef({ sig: "", count: 0 });
   const addMenuPresence = useAnimatedPresence(addMenuOpen, "--dropdown-close-dur", 150);
   const currentLoadKey = `${project.id}-${isLoading ? "loading" : "ready"}`;
   const isEditorLoading = isLoading || hydratedKey !== currentLoadKey;
@@ -696,13 +793,46 @@ export default function StoryEditor({
     markDirty("Unsaved changes");
   }
 
-  function handleDeleteSelectedEdge() {
+  function handleUpdateSelectedEdgeData(dataPatch, extraEdgePatch = {}) {
+    setEdges((prev) =>
+      prev.map((e) =>
+        e.id === selectedEdgeId
+          ? {
+              ...e,
+              ...extraEdgePatch,
+              data: {
+                ...(e.data || {}),
+                ...dataPatch,
+              },
+            }
+          : e
+      )
+    );
+    markDirty("Unsaved changes");
+  }
+
+  const handleSelectEdgeById = useCallback(
+    (edgeId) => {
+      setSelectedEdgeId(edgeId);
+      setSelectedNodeId(null);
+      setSelectedNodeIds([]);
+      setNodes((prev) =>
+        prev.some((n) => n.selected)
+          ? prev.map((n) => (n.selected ? { ...n, selected: false } : n))
+          : prev
+      );
+      setEdges((prev) => prev.map((e) => ({ ...e, selected: e.id === edgeId })));
+    },
+    [setNodes, setEdges]
+  );
+
+  const handleDeleteSelectedEdge = useCallback(() => {
     if (!selectedEdgeId) return;
     pushHistory();
     setEdges((prev) => prev.filter((e) => e.id !== selectedEdgeId));
     setSelectedEdgeId(null);
-    markDirty("Unsaved changes");
-  }
+    markDirty("Wire deleted");
+  }, [selectedEdgeId, pushHistory, setEdges, markDirty]);
 
   const { hiddenNodeIds, hiddenEdgeIds, descendantCounts } = useMemo(
     () => computeGraphVisibility(nodes, edges),
@@ -835,21 +965,13 @@ export default function StoryEditor({
       edges.map((e) => ({
         ...e,
         hidden: hiddenEdgeIds.has(e.id),
-        labelStyle: {
-          fill: "var(--text-main)",
-          fontSize: 12,
-          fontWeight: 500,
-          fontFamily: "var(--font-mono)",
+        interactionWidth: 24,
+        data: {
+          ...(e.data || {}),
+          onSelectEdge: handleSelectEdgeById,
         },
-        labelBgStyle: {
-          fill: "var(--bg-panel)",
-          stroke: "var(--border)",
-          fillOpacity: 0.96,
-        },
-        labelBgPadding: [8, 4],
-        labelBgBorderRadius: 6,
       })),
-    [edges, hiddenEdgeIds]
+    [edges, hiddenEdgeIds, handleSelectEdgeById]
   );
 
   const selectedNode =
@@ -875,6 +997,23 @@ export default function StoryEditor({
     (connection) => {
       pushHistory();
       setEdges((eds) => addEdge({ ...connection, animated: true }, eds));
+      markDirty("Unsaved changes");
+    },
+    [pushHistory, setEdges, markDirty]
+  );
+
+  const handleConnectStart = useCallback(() => {
+    setIsConnecting(true);
+  }, []);
+
+  const handleConnectEnd = useCallback(() => {
+    setIsConnecting(false);
+  }, []);
+
+  const onReconnect = useCallback(
+    (oldEdge, newConnection) => {
+      pushHistory();
+      setEdges((eds) => reconnectEdge(oldEdge, newConnection, eds));
       markDirty("Unsaved changes");
     },
     [pushHistory, setEdges, markDirty]
@@ -1183,6 +1322,364 @@ export default function StoryEditor({
     markDirty(`Deleted ${toDelete.size} ${toDelete.size === 1 ? "scene" : "scenes"}`);
   }
 
+  // --- n8n-style JSON Clipboard Copy, Paste & Select-All ---
+  function buildClipboardPayload(targetNodes) {
+    const nodeIdSet = new Set(targetNodes.map((n) => n.id));
+    const cleanedNodes = targetNodes.map((n) => {
+      const beats = getNodeBeats(n.data).map((b) => ({
+        id: b.id,
+        type: b.type || "dialogue",
+        speaker: b.speaker || "",
+        characterId: b.characterId || "",
+        delivery: b.delivery || "",
+        text: b.text || "",
+      }));
+      return {
+        id: n.id,
+        type: "dialogue",
+        position: {
+          x: Math.round(n.position?.x || 0),
+          y: Math.round(n.position?.y || 0),
+        },
+        data: {
+          kind: n.data?.kind ?? "dialogue",
+          title: n.data?.title ?? "",
+          speaker: getNodeLeadSpeaker({ ...n.data, beats }),
+          characterId: n.data?.characterId ?? "",
+          mood: n.data?.mood ?? "",
+          location: n.data?.location ?? "",
+          audioCue: n.data?.audioCue ?? "",
+          image: n.data?.image ?? "",
+          tags: Array.isArray(n.data?.tags) ? [...n.data.tags] : [],
+          notes: n.data?.notes ?? "",
+          collapsed: Boolean(n.data?.collapsed),
+          beats,
+          choices: Array.isArray(n.data?.choices)
+            ? n.data.choices.map((c) => ({
+                id: c.id,
+                text: c.text || "",
+                ...(c.condition ? { condition: c.condition } : {}),
+              }))
+            : [],
+        },
+      };
+    });
+
+    const cleanedEdges = edges
+      .filter((e) => nodeIdSet.has(e.source) && nodeIdSet.has(e.target))
+      .map((e) => {
+        const cleanData = {};
+        if (e.data?.color) cleanData.color = e.data.color;
+        if (e.data?.lineStyle) cleanData.lineStyle = e.data.lineStyle;
+        return {
+          id: e.id,
+          source: e.source,
+          ...(e.sourceHandle ? { sourceHandle: e.sourceHandle } : {}),
+          target: e.target,
+          ...(e.type ? { type: e.type } : {}),
+          ...(e.label ? { label: e.label } : {}),
+          ...(e.animated !== undefined ? { animated: Boolean(e.animated) } : {}),
+          ...(Object.keys(cleanData).length > 0 ? { data: cleanData } : {}),
+        };
+      });
+
+    // Include only cast entries referenced by the copied nodes (by characterId or lowercase speaker name)
+    const referencedCharIds = new Set();
+    const referencedNames = new Set();
+    cleanedNodes.forEach((n) => {
+      if (n.data.characterId) referencedCharIds.add(n.data.characterId);
+      if (n.data.speaker) referencedNames.add(n.data.speaker.trim().toLowerCase());
+      n.data.beats.forEach((b) => {
+        if (b.characterId) referencedCharIds.add(b.characterId);
+        if (b.speaker) referencedNames.add(b.speaker.trim().toLowerCase());
+      });
+    });
+
+    const referencedCast = cast
+      .filter(
+        (c) =>
+          referencedCharIds.has(c.id) ||
+          referencedNames.has((c.name || "").trim().toLowerCase())
+      )
+      .map((c) => ({
+        id: c.id,
+        name: c.name || "",
+        role: c.role || "",
+        color: c.color || "",
+        avatar: c.avatar || "",
+        bio: c.bio || "",
+      }));
+
+    return {
+      format: "sceneplot-clipboard",
+      version: 1,
+      nodes: cleanedNodes,
+      edges: cleanedEdges,
+      cast: referencedCast,
+    };
+  }
+
+  function handleSelectAllVisibleNodes() {
+    const visibleIds = nodes.filter((n) => !hiddenNodeIds.has(n.id)).map((n) => n.id);
+    if (visibleIds.length === 0) return;
+    const visibleSet = new Set(visibleIds);
+    setNodes((prev) => prev.map((n) => ({ ...n, selected: visibleSet.has(n.id) })));
+    setEdges((prev) => prev.map((e) => (e.selected ? { ...e, selected: false } : e)));
+    setSelectedNodeIds(visibleIds);
+    setSelectedNodeId(visibleIds.length === 1 ? visibleIds[0] : null);
+    setSelectedEdgeId(null);
+    setSaveStatus(`Selected ${visibleIds.length} ${visibleIds.length === 1 ? "scene" : "scenes"}`);
+  }
+
+  async function handleCopySelection({ fallbackToAll = false } = {}) {
+    const activeIds =
+      selectedNodeIds.length > 0
+        ? selectedNodeIds
+        : selectedNodeId
+          ? [selectedNodeId]
+          : fallbackToAll
+            ? nodes.filter((n) => !hiddenNodeIds.has(n.id)).map((n) => n.id)
+            : [];
+
+    if (activeIds.length === 0) return;
+    const activeSet = new Set(activeIds);
+    const targetNodes = nodes.filter((n) => activeSet.has(n.id) && !hiddenNodeIds.has(n.id));
+    if (targetNodes.length === 0) return;
+
+    const payload = buildClipboardPayload(targetNodes);
+    const jsonText = JSON.stringify(payload, null, 2);
+    clipboardFallbackRef.current = jsonText;
+    pasteCascadeRef.current = { sig: "", count: 0 };
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(jsonText);
+      }
+    } catch {
+      // In-memory fallback already saved
+    }
+
+    setSaveStatus(
+      `Copied ${targetNodes.length} ${targetNodes.length === 1 ? "scene" : "scenes"} (JSON)`
+    );
+  }
+
+  function parseClipboardWorkflow(rawText) {
+    if (!rawText || typeof rawText !== "string") return null;
+    const trimmed = rawText.trim();
+    if (!trimmed.startsWith("{")) return null;
+    let parsed;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      return null;
+    }
+    if (!parsed || typeof parsed !== "object") return null;
+
+    let rawNodes = null;
+    let rawEdges = [];
+    let rawCast = [];
+
+    if (parsed.format === "sceneplot-clipboard" && Array.isArray(parsed.nodes)) {
+      rawNodes = parsed.nodes;
+      rawEdges = Array.isArray(parsed.edges) ? parsed.edges : [];
+      rawCast = Array.isArray(parsed.cast) ? parsed.cast : [];
+    } else if (parsed.graph_data && Array.isArray(parsed.graph_data.nodes)) {
+      rawNodes = parsed.graph_data.nodes;
+      rawEdges = Array.isArray(parsed.graph_data.edges) ? parsed.graph_data.edges : [];
+      rawCast = Array.isArray(parsed.graph_data.cast) ? parsed.graph_data.cast : [];
+    }
+
+    if (!Array.isArray(rawNodes) || rawNodes.length === 0) return null;
+    const validNodes = rawNodes.filter((n) => n && typeof n === "object" && typeof n.id === "string");
+    if (validNodes.length === 0) return null;
+
+    return { nodes: validNodes, edges: rawEdges, cast: rawCast };
+  }
+
+  async function handlePasteWorkflow(rawTextFromEvent = null) {
+    let rawText = rawTextFromEvent;
+    if (!rawText) {
+      try {
+        if (navigator.clipboard?.readText) {
+          rawText = await navigator.clipboard.readText();
+        }
+      } catch {
+        rawText = clipboardFallbackRef.current;
+      }
+    }
+    if (!rawText && clipboardFallbackRef.current) {
+      rawText = clipboardFallbackRef.current;
+    }
+
+    const parsed = parseClipboardWorkflow(rawText);
+    if (!parsed) return;
+
+    pushHistory();
+
+    const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    // 1. Merge missing cast characters (matching by id or lowercase name)
+    const castIdMap = new Map();
+    const existingCastById = new Map(cast.map((c) => [c.id, c]));
+    const existingCastByName = new Map(
+      cast.map((c) => [(c.name || "").trim().toLowerCase(), c])
+    );
+    const addedCast = [];
+
+    parsed.cast.forEach((c, idx) => {
+      if (!c || typeof c !== "object") return;
+      const byId = c.id ? existingCastById.get(c.id) : null;
+      const nameKey = (c.name || "").trim().toLowerCase();
+      const byName = nameKey ? existingCastByName.get(nameKey) : null;
+      const matched = byId || byName;
+
+      if (matched) {
+        if (c.id) castIdMap.set(c.id, matched.id);
+      } else {
+        const newCharId = `char-${stamp}-${idx}`;
+        const newChar = {
+          id: newCharId,
+          name: c.name || "Character",
+          role: c.role || "",
+          color: c.color || "#F0B94B",
+          avatar: c.avatar || "",
+          bio: c.bio || "",
+        };
+        if (c.id) castIdMap.set(c.id, newCharId);
+        existingCastById.set(newCharId, newChar);
+        if (nameKey) existingCastByName.set(nameKey, newChar);
+        addedCast.push(newChar);
+      }
+    });
+
+    // 2. Determine clean paste offset:
+    //    - If original nodes/coordinates already exist on this canvas -> cascade (+48, +48)
+    //    - Otherwise (different/empty story) -> center cluster cleanly in the current viewport
+    const normalizedInput = normalizeNodeList(parsed.nodes);
+    const existingIds = new Set(nodes.map((n) => n.id));
+    const overlapsExisting = normalizedInput.some(
+      (p) =>
+        existingIds.has(p.id) ||
+        nodes.some(
+          (ex) =>
+            Math.abs((ex.position?.x || 0) - (p.position?.x || 0)) < 16 &&
+            Math.abs((ex.position?.y || 0) - (p.position?.y || 0)) < 16
+        )
+    );
+
+    let offsetX = 0;
+    let offsetY = 0;
+    const payloadSig = parsed.nodes.map((n) => n.id).join(",");
+
+    if (overlapsExisting) {
+      const nextCount =
+        pasteCascadeRef.current.sig === payloadSig ? pasteCascadeRef.current.count + 1 : 1;
+      pasteCascadeRef.current = { sig: payloadSig, count: nextCount };
+      offsetX = 48 * nextCount;
+      offsetY = 48 * nextCount;
+    } else if (rfInstance?.screenToFlowPosition) {
+      const xs = normalizedInput.map((n) => n.position?.x || 0);
+      const ys = normalizedInput.map((n) => n.position?.y || 0);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs) + 320;
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys) + 220;
+      const clusterCx = (minX + maxX) / 2;
+      const clusterCy = (minY + maxY) / 2;
+      const viewCenter = rfInstance.screenToFlowPosition({
+        x: window.innerWidth * 0.42,
+        y: window.innerHeight * 0.48,
+      });
+      offsetX = Math.round(viewCenter.x - clusterCx);
+      offsetY = Math.round(viewCenter.y - clusterCy);
+      pasteCascadeRef.current = { sig: payloadSig, count: 0 };
+    }
+
+    // 3. Deterministic ID remapping for nodes, beats, choices, and edges
+    const nodeIdMap = new Map();
+    const choiceIdMap = new Map();
+
+    const pastedNodes = normalizedInput.map((n, nIdx) => {
+      const newNodeId = `node-${stamp}-${nIdx}`;
+      nodeIdMap.set(n.id, newNodeId);
+
+      const remappedChoices = (n.data.choices || []).map((c, cIdx) => {
+        const newChoiceId = `choice-${stamp}-${nIdx}-${cIdx}`;
+        if (c.id) {
+          choiceIdMap.set(`${n.id}:${c.id}`, newChoiceId);
+        }
+        return {
+          ...c,
+          id: newChoiceId,
+        };
+      });
+
+      const remappedBeats = (n.data.beats || []).map((b, bIdx) => ({
+        ...b,
+        id: `beat-${stamp}-${nIdx}-${bIdx}`,
+        characterId: b.characterId ? castIdMap.get(b.characterId) || b.characterId : "",
+      }));
+
+      return {
+        ...n,
+        id: newNodeId,
+        selected: true,
+        position: {
+          x: Math.round((n.position?.x || 0) + offsetX),
+          y: Math.round((n.position?.y || 0) + offsetY),
+        },
+        data: {
+          ...n.data,
+          characterId: n.data.characterId
+            ? castIdMap.get(n.data.characterId) || n.data.characterId
+            : "",
+          beats: remappedBeats,
+          choices: remappedChoices,
+        },
+      };
+    });
+
+    const pastedEdges = parsed.edges
+      .filter((e) => e && nodeIdMap.has(e.source) && nodeIdMap.has(e.target))
+      .map((e, eIdx) => {
+        const newSource = nodeIdMap.get(e.source);
+        const newTarget = nodeIdMap.get(e.target);
+        const remappedHandle = e.sourceHandle
+          ? choiceIdMap.get(`${e.source}:${e.sourceHandle}`) || e.sourceHandle
+          : undefined;
+        const cleanData = {};
+        if (e.data?.color) cleanData.color = e.data.color;
+        if (e.data?.lineStyle) cleanData.lineStyle = e.data.lineStyle;
+
+        return {
+          id: `edge-${stamp}-${eIdx}`,
+          source: newSource,
+          ...(remappedHandle ? { sourceHandle: remappedHandle } : {}),
+          target: newTarget,
+          ...(e.type ? { type: e.type } : {}),
+          ...(e.label ? { label: e.label } : {}),
+          animated: e.animated !== undefined ? Boolean(e.animated) : true,
+          ...(Object.keys(cleanData).length > 0 ? { data: cleanData } : {}),
+        };
+      });
+
+    if (addedCast.length > 0) {
+      setCast((prev) => [...prev, ...addedCast]);
+    }
+
+    const newIds = pastedNodes.map((n) => n.id);
+    setNodes((prev) => [...prev.map((n) => (n.selected ? { ...n, selected: false } : n)), ...pastedNodes]);
+    setEdges((prev) => [
+      ...prev.map((e) => (e.selected ? { ...e, selected: false } : e)),
+      ...pastedEdges,
+    ]);
+    setSelectedNodeIds(newIds);
+    setSelectedNodeId(newIds.length === 1 ? newIds[0] : null);
+    setSelectedEdgeId(null);
+    markDirty(`Pasted ${pastedNodes.length} ${pastedNodes.length === 1 ? "scene" : "scenes"}`);
+  }
+
   async function handleSave() {
     if (savePhase === "saving") return;
     clearTimeout(saveResetTimerRef.current);
@@ -1242,6 +1739,9 @@ export default function StoryEditor({
     nodes,
     edges,
     hiddenNodeIds,
+    selectedNodeId,
+    selectedNodeIds,
+    selectedEdgeId,
     castOpen,
     isDirty,
     savePhase,
@@ -1250,6 +1750,10 @@ export default function StoryEditor({
     handleRedo,
     handleAddNode,
     handleFitCanvasView,
+    handleDeleteSelectedEdge,
+    handleSelectAllVisibleNodes,
+    handleCopySelection,
+    handlePasteWorkflow,
     quickAddFrom,
     onOpenGuide,
   };
@@ -1296,8 +1800,9 @@ export default function StoryEditor({
           return;
         }
 
-        // Let normal text Undo/Redo work when typing inside editable controls
+        // Let normal text Undo/Redo/Copy/Paste/Select-All work when typing inside editable controls or modals
         if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return;
+        if (latestRef.current.castOpen || document.querySelector('[role="dialog"]')) return;
 
         if (key === "z" && !e.shiftKey) {
           e.preventDefault();
@@ -1305,6 +1810,18 @@ export default function StoryEditor({
         } else if (key === "y" || (key === "z" && e.shiftKey)) {
           e.preventDefault();
           latestRef.current.handleRedo();
+        } else if (key === "a") {
+          e.preventDefault();
+          latestRef.current.handleSelectAllVisibleNodes();
+        } else if (key === "c") {
+          const hasTextSelection = Boolean(window.getSelection?.()?.toString().trim());
+          const hasNodeSelection =
+            (latestRef.current.selectedNodeIds?.length || 0) > 0 ||
+            Boolean(latestRef.current.selectedNodeId);
+          if (!hasTextSelection && hasNodeSelection) {
+            e.preventDefault();
+            latestRef.current.handleCopySelection();
+          }
         }
         return;
       }
@@ -1320,10 +1837,16 @@ export default function StoryEditor({
         return;
       }
 
-      // Single-key canvas shortcuts (N = New scene, F = Fit view, / = Search, ? = Field Manual)
+      // Single-key canvas shortcuts (N = New scene, F = Fit view, / = Search, ? = Field Manual, Delete/Backspace = Delete selected wire)
       if (e.altKey || e.repeat) return;
       if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return;
       if (latestRef.current.castOpen || document.querySelector('[role="dialog"]')) return;
+
+      if ((e.key === "Delete" || e.key === "Backspace") && latestRef.current.selectedEdgeId) {
+        e.preventDefault();
+        latestRef.current.handleDeleteSelectedEdge?.();
+        return;
+      }
 
       if (key === "n") {
         e.preventDefault();
@@ -1348,15 +1871,43 @@ export default function StoryEditor({
 
     function onWindowBlur() {
       setIsSpacePanning(false);
+      setIsConnecting(false);
+    }
+
+    function onVisibilityChange() {
+      if (document.hidden) {
+        setIsSpacePanning(false);
+        setIsConnecting(false);
+      }
+    }
+
+    function onPaste(e) {
+      if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return;
+      if (latestRef.current.castOpen || document.querySelector('[role="dialog"]')) return;
+      const clipText = e.clipboardData?.getData("text/plain") || "";
+      if (clipText) {
+        // Only intercept if the clipboard text is actually Sceneplot JSON
+        const trimmed = clipText.trim();
+        if (trimmed.startsWith("{")) {
+          e.preventDefault();
+          latestRef.current.handlePasteWorkflow(clipText);
+        }
+      } else {
+        latestRef.current.handlePasteWorkflow(null);
+      }
     }
 
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("paste", onPaste);
     window.addEventListener("blur", onWindowBlur);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("paste", onPaste);
       window.removeEventListener("blur", onWindowBlur);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 
@@ -1380,11 +1931,30 @@ export default function StoryEditor({
           ? "Unsaved"
           : "Cloud";
 
+  async function handleGoHomeClick() {
+    if (!isGuest && autosave && isDirty && savePhase !== "saving") {
+      await handleSave();
+    }
+    onGoHome?.();
+  }
+
   return (
     <div className="editor-shell">
       {/* Clean 3-Zone Top Bar (52px height, zero clutter) */}
       <header className="editor-header">
         <div className="editor-header-left">
+          {onGoHome && (
+            <button
+              type="button"
+              onClick={handleGoHomeClick}
+              className="editor-brand-home-btn brand-lockup--interactive"
+              title="Back to home"
+              aria-label="Back to home"
+            >
+              <BrandMark size={26} />
+            </button>
+          )}
+
           <button type="button" onClick={onBack} className="btn-ghost btn-sm t-press">
             <IconArrowLeft size={15} />
             <span>Stories</span>
@@ -1495,7 +2065,12 @@ export default function StoryEditor({
       >
         <div className="editor-workspace">
           {/* Dedicated 48px Left Vertical Tool Rail (Unreal / n8n Style) */}
-          <nav className="editor-tool-rail" aria-label="Canvas tools">
+          <nav
+            className="editor-tool-rail"
+            aria-label="Canvas tools"
+            onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
             <div ref={addMenuContainerRef} className="tool-rail-add-anchor">
               <RailToolButton
                 icon={
@@ -1658,10 +2233,14 @@ export default function StoryEditor({
           </nav>
 
           {/* Main React Flow Canvas */}
-          <div className="editor-canvas-wrap">
+          <div className={`editor-canvas-wrap ${isConnecting ? "is-connecting" : ""}`.trim()}>
             {/* Floating Search Bar expanding cleanly alongside the left rail */}
             {(searchOpen || Boolean(canvasQuery)) && (
-              <div className="rail-search-popover">
+              <div
+                className="rail-search-popover"
+                onPointerDown={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+              >
                 <ExpandableSearch
                   value={canvasQuery}
                   onChange={(nextVal) => {
@@ -1685,11 +2264,17 @@ export default function StoryEditor({
               nodes={displayNodes}
               edges={displayEdges}
               nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
               onInit={setRfInstance}
               onNodesChange={handleNodesChangeWrapped}
               onEdgesChange={handleEdgesChangeWrapped}
               onNodeDragStart={pushHistory}
               onConnect={onConnect}
+              onConnectStart={handleConnectStart}
+              onConnectEnd={handleConnectEnd}
+              onReconnect={onReconnect}
+              onReconnectStart={handleConnectStart}
+              onReconnectEnd={handleConnectEnd}
               onSelectionChange={handleSelectionChange}
               selectionOnDrag={!isSpacePanning}
               selectionMode="partial"
@@ -1697,7 +2282,12 @@ export default function StoryEditor({
               multiSelectionKeyCode={["Shift", "Meta", "Control"]}
               snapToGrid={snapToGrid}
               snapGrid={[24, 24]}
-              className={isSpacePanning ? "is-space-panning" : ""}
+              className={[
+                isSpacePanning ? "is-space-panning" : "",
+                isConnecting ? "is-connecting" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
               onNodeClick={(e, node) => {
                 if (e.shiftKey || e.ctrlKey || e.metaKey) return;
                 setSelectedNodeId(node.id);
@@ -1710,9 +2300,7 @@ export default function StoryEditor({
                 );
               }}
               onEdgeClick={(_, edge) => {
-                setSelectedEdgeId(edge.id);
-                setSelectedNodeId(null);
-                setSelectedNodeIds([]);
+                handleSelectEdgeById(edge.id);
               }}
               onPaneClick={() => {
                 setSelectedNodeId(null);
@@ -1722,6 +2310,7 @@ export default function StoryEditor({
               colorMode={activeThemeObj.mode}
               fitView
             >
+              <MarqueeSelectionWatchdog />
               <Background
                 id="grid-minor"
                 variant={GRID_VARIANTS[activeThemeObj.grid] || BackgroundVariant.Dots}
@@ -1771,11 +2360,11 @@ export default function StoryEditor({
                 {selectedEdge ? (
                   <>
                     <div className="inspector-head">
-                      <h3 className="inspector-title">Wire inspector</h3>
+                      <h3 className="inspector-title">Wire / Connection</h3>
                       <button
                         type="button"
                         onClick={handleDeleteSelectedEdge}
-                        className="btn-danger btn-sm"
+                        className="btn-danger btn-sm t-press"
                       >
                         Delete wire
                       </button>
@@ -1807,11 +2396,70 @@ export default function StoryEditor({
                         <span className="field-label">Wire label</span>
                         <input
                           type="text"
-                          placeholder="Trust +10, secret route"
+                          placeholder="Trust ≥ 3, Requires Keycard, Secret route"
                           value={selectedEdge.label || ""}
                           onChange={(e) => handleUpdateSelectedEdge({ label: e.target.value })}
                         />
                       </label>
+
+                      <div className="field">
+                        <div className="wire-color-head">
+                          <span className="field-label">Wire color</span>
+                          <span className="wire-color-caption">
+                            {(() => {
+                              const currentColor = selectedEdge.data?.color || "";
+                              const activePreset =
+                                WIRE_COLOR_PRESETS.find((p) => p.value === currentColor) ||
+                                WIRE_COLOR_PRESETS[0];
+                              return `${activePreset.label} · ${activePreset.hint}`;
+                            })()}
+                          </span>
+                        </div>
+                        <div className="wire-swatch-grid" role="radiogroup" aria-label="Wire color">
+                          {WIRE_COLOR_PRESETS.map((preset) => {
+                            const isActive = (selectedEdge.data?.color || "") === preset.value;
+                            return (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                role="radio"
+                                aria-checked={isActive}
+                                aria-label={`${preset.label} — ${preset.hint}`}
+                                title={`${preset.label} — ${preset.hint}`}
+                                onClick={() => handleUpdateSelectedEdgeData({ color: preset.value })}
+                                className={`wire-swatch-btn t-press ${isActive ? "is-active" : ""} ${!preset.value ? "is-default" : ""}`.trim()}
+                                style={preset.value ? { "--swatch-color": preset.value } : undefined}
+                              >
+                                <span className="wire-swatch-dot" aria-hidden="true" />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="field">
+                        <span className="field-label">Wire style</span>
+                        <div className="segmented-grid-3">
+                          {WIRE_STYLES.map((ws) => {
+                            const isActive = resolveWireLineStyle(selectedEdge) === ws.id;
+                            return (
+                              <button
+                                key={ws.id}
+                                type="button"
+                                onClick={() =>
+                                  handleUpdateSelectedEdgeData(
+                                    { lineStyle: ws.id },
+                                    { animated: ws.id === "flow" }
+                                  )
+                                }
+                                className={`segment-btn segment-btn-center t-press ${isActive ? "is-active" : ""}`}
+                              >
+                                {ws.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
 
                       <div className="field">
                         <span className="field-label">Wire shape</span>
@@ -1823,7 +2471,7 @@ export default function StoryEditor({
                                 key={et.id}
                                 type="button"
                                 onClick={() => handleUpdateSelectedEdge({ type: et.id })}
-                                className={`segment-btn segment-btn-center ${isActive ? "is-active" : ""}`}
+                                className={`segment-btn segment-btn-center t-press ${isActive ? "is-active" : ""}`}
                               >
                                 {et.label}
                               </button>
@@ -1831,15 +2479,6 @@ export default function StoryEditor({
                           })}
                         </div>
                       </div>
-
-                      <label className="inspector-checkbox-row">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(selectedEdge.animated)}
-                          onChange={(e) => handleUpdateSelectedEdge({ animated: e.target.checked })}
-                        />
-                        <span>Animated flow dashes</span>
-                      </label>
                     </div>
                   </>
                 ) : selectedNodes.length > 1 ? (
@@ -1872,9 +2511,11 @@ export default function StoryEditor({
                             }}
                           >
                             <span
-                              className="kind-dot"
-                              style={{ background: `var(--kind-${n.data?.kind || "dialogue"})` }}
-                            />
+                              className="inspector-kind-glyph"
+                              style={{ color: `var(--kind-${n.data?.kind || "dialogue"})` }}
+                            >
+                              <NodeKindGlyph kind={n.data?.kind || "dialogue"} size={14} />
+                            </span>
                             <span className="inspector-bulk-item-title">
                               {n.data?.title || getNodeLeadSpeaker(n.data)}
                             </span>
@@ -1889,6 +2530,17 @@ export default function StoryEditor({
                     </div>
 
                     <div className="inspector-card inspector-bulk-actions">
+                      <button
+                        type="button"
+                        onClick={() => handleCopySelection()}
+                        className="btn-secondary btn-sm t-press"
+                        style={{ width: "100%" }}
+                        title="Copy selected scenes & wires as JSON (Ctrl+C)"
+                      >
+                        <IconCopy size={14} />
+                        <span>Copy JSON</span>
+                      </button>
+
                       <button
                         type="button"
                         onClick={handleAutoArrange}
@@ -1958,6 +2610,21 @@ export default function StoryEditor({
                         </span>
                       </div>
                       <div className="shortcut-row">
+                        <span>Copy / Paste workflow</span>
+                        <span className="shortcut-keys">
+                          <kbd className="kbd">Ctrl</kbd>
+                          <kbd className="kbd">C</kbd>
+                          <kbd className="kbd">V</kbd>
+                        </span>
+                      </div>
+                      <div className="shortcut-row">
+                        <span>Select all scenes</span>
+                        <span className="shortcut-keys">
+                          <kbd className="kbd">Ctrl</kbd>
+                          <kbd className="kbd">A</kbd>
+                        </span>
+                      </div>
+                      <div className="shortcut-row">
                         <span>Undo / Redo</span>
                         <span className="shortcut-keys">
                           <kbd className="kbd">Ctrl</kbd>
@@ -1977,15 +2644,27 @@ export default function StoryEditor({
                   <>
                     <div className="inspector-head">
                       <h3 className="inspector-title">Node inspector</h3>
-                      <HoldToConfirmButton
-                        onConfirm={handleDeleteNode}
-                        className="btn-sm"
-                        holdingLabel="Hold to delete..."
-                        title="Press and hold to delete node"
-                        ariaLabel="Hold to delete node"
-                      >
-                        Delete node
-                      </HoldToConfirmButton>
+                      <div className="inspector-head-actions">
+                        <button
+                          type="button"
+                          onClick={() => handleCopySelection()}
+                          className="btn-secondary btn-sm t-press"
+                          title="Copy scene as JSON (Ctrl+C)"
+                          aria-label="Copy scene as JSON"
+                        >
+                          <IconCopy size={13} />
+                          <span>Copy JSON</span>
+                        </button>
+                        <HoldToConfirmButton
+                          onConfirm={handleDeleteNode}
+                          className="btn-sm"
+                          holdingLabel="Hold to delete..."
+                          title="Press and hold to delete node"
+                          ariaLabel="Hold to delete node"
+                        >
+                          Delete
+                        </HoldToConfirmButton>
+                      </div>
                     </div>
 
                     {/* Inspector Mode Tabs with Icons & Tab Scroll Memory */}
@@ -2028,13 +2707,14 @@ export default function StoryEditor({
                                   <button
                                     key={k.id}
                                     type="button"
+                                    data-kind={k.id}
+                                    style={{ "--btn-kind-color": `var(--kind-${k.id})` }}
                                     onClick={() => updateSelectedNodeData((d) => ({ ...d, kind: k.id }))}
-                                    className={`segment-btn ${isActive ? "is-active" : ""}`}
+                                    className={`segment-btn segment-btn-kind t-press ${isActive ? "is-active" : ""}`}
                                   >
-                                    <span
-                                      className="kind-dot"
-                                      style={{ background: `var(--kind-${k.id})` }}
-                                    />
+                                    <span className="segment-kind-icon" aria-hidden="true">
+                                      <NodeKindGlyph kind={k.id} size={15} />
+                                    </span>
                                     <span>{k.label}</span>
                                   </button>
                                 );
@@ -2046,7 +2726,7 @@ export default function StoryEditor({
                             <span className="field-label">Scene title</span>
                             <input
                               type="text"
-                              placeholder="Act II — Evidence Room"
+                              placeholder="Act I — Basement Stairs"
                               value={selectedNode.data.title || ""}
                               onChange={(e) =>
                                 updateSelectedNodeData((d) => ({ ...d, title: e.target.value }))
@@ -2156,7 +2836,7 @@ export default function StoryEditor({
                             <span className="field-label">Location</span>
                             <input
                               type="text"
-                              placeholder="Evidence Room · Vault B"
+                              placeholder="Old House · Basement"
                               value={selectedNode.data.location || ""}
                               onChange={(e) =>
                                 updateSelectedNodeData((d) => ({ ...d, location: e.target.value }))
@@ -2241,7 +2921,7 @@ export default function StoryEditor({
                                 </div>
                                 <input
                                   type="text"
-                                  placeholder="Tag or condition (By the Book, Accomplice)"
+                                  placeholder="Tag or condition (Open door, Leave the house)"
                                   value={choice.condition || ""}
                                   onChange={(e) => handleChoiceConditionChange(choice.id, e.target.value)}
                                   style={{ fontFamily: "var(--font-mono)", fontSize: "12px" }}

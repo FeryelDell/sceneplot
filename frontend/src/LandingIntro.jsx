@@ -29,10 +29,12 @@ const INTRO_STARS = [
 ];
 
 /**
- * Statement Preloader (~3.2s total):
- * 0.0s–1.1s: 64px Director's Slate clapper snaps shut, sliced SCENEPLOT letters sweep up (38ms stagger), progress hairline fills
- * 1.1s–2.1s: Full-brightness hold while a diagonal glass sheen sweeps once across the wordmark
- * 2.1s–3.2s: Curtain lifts smoothly upward (expo-out) while Homepage Hero clears from blur(10px) scale(0.975) -> sharp
+ * Statement Preloader (~3.3s total):
+ * 0.00s–0.45s: Director's Slate fades/scales in centered with amber clapper angled OPEN (-24deg)
+ * 0.45s–1.05s: Crisp anticipation (-28deg) -> snappy clapper close (0deg) + tactile impact pop,
+ *              luminous golden seam flash + 4 glint sparks, immediately kicking off sliced SCENEPLOT reveal
+ * 1.05s–2.35s: Unhurried hold at full clarity while progress hairline completes & soft sheen sweeps wordmark
+ * 2.35s–3.30s: Smooth upward curtain lift (cubic-bezier(0.76, 0, 0.24, 1)) + blur-to-sharp hero settle
  */
 export default function LandingIntro({ active, runId = 0, onSettleStart, onComplete }) {
   const [phase, setPhase] = useState("enter"); // "enter" | "hold" | "lifting"
@@ -64,14 +66,14 @@ export default function LandingIntro({ active, runId = 0, onSettleStart, onCompl
       return () => clearTimeout(immediateTimer);
     }
 
-    // Drive the #F0B94B progress hairline smoothly over 0.0s -> 0.96s
+    // Drive the #F0B94B progress hairline smoothly over 0.0s -> 2.15s
     let rafId = null;
     const startTime = performance.now();
-    const fillDuration = 960;
+    const fillDuration = 2150;
 
     function tick(now) {
       const linear = Math.min(1, (now - startTime) / fillDuration);
-      const eased = 1 - Math.pow(1 - linear, 2.5);
+      const eased = 1 - Math.pow(1 - linear, 2.35);
       if (progressBarRef.current) {
         progressBarRef.current.style.transform = `scaleX(${eased.toFixed(4)})`;
       }
@@ -86,22 +88,22 @@ export default function LandingIntro({ active, runId = 0, onSettleStart, onCompl
 
     const tHold = setTimeout(() => {
       setPhase("hold");
-    }, 980);
+    }, 1050);
 
     const tLift = setTimeout(() => {
       setPhase("lifting");
-    }, 1680);
+    }, 2350);
 
     const tSettle = setTimeout(() => {
       if (!settledRef.current) {
         settledRef.current = true;
         onSettleStart?.();
       }
-    }, 1820);
+    }, 2480);
 
     const tDone = setTimeout(() => {
       finishIntro();
-    }, 2560);
+    }, 3300);
 
     return () => {
       cancelAnimationFrame(rafId);
@@ -197,6 +199,38 @@ export default function LandingIntro({ active, runId = 0, onSettleStart, onCompl
                   d="M21.6 6.5 H26.7 A1.3 1.3 0 0 1 28 7.8 V9.4 A1.3 1.3 0 0 1 26.7 10.7 H19.8 Z"
                   fill="#F0B94B"
                 />
+              </g>
+              {/* Luminous golden impact flash along clapper seam + 4 crisp glint sparks */}
+              <line
+                x1="4.2"
+                y1="11.9"
+                x2="27.8"
+                y2="11.9"
+                stroke="#FFF3C4"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                className="intro-seam-flash"
+              />
+              <rect
+                x="4.8"
+                y="13.8"
+                width="22.4"
+                height="13.4"
+                rx="2.3"
+                fill="#F0B94B"
+                className="intro-slate-impact-gloss"
+              />
+              <g className="intro-spark intro-spark--1" fill="#FFF3C4">
+                <path d="M9.2 3.2 L9.9 5.0 L11.7 5.7 L9.9 6.4 L9.2 8.2 L8.5 6.4 L6.7 5.7 L8.5 5.0 Z" />
+              </g>
+              <g className="intro-spark intro-spark--2" fill="#F0B94B">
+                <path d="M17.5 1.8 L18.3 3.9 L20.4 4.7 L18.3 5.5 L17.5 7.6 L16.7 5.5 L14.6 4.7 L16.7 3.9 Z" />
+              </g>
+              <g className="intro-spark intro-spark--3" fill="#FFF3C4">
+                <path d="M26.2 3.4 L26.8 4.9 L28.3 5.5 L26.8 6.1 L26.2 7.6 L25.6 6.1 L24.1 5.5 L25.6 4.9 Z" />
+              </g>
+              <g className="intro-spark intro-spark--4" fill="#F0B94B">
+                <circle cx="29.4" cy="11.6" r="1.4" />
               </g>
               <rect
                 x="4"

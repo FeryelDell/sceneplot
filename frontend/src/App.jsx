@@ -88,8 +88,9 @@ function App() {
   });
   const [isGuest, setIsGuest] = useState(false);
 
-  // Logged-out experience: editorial homepage ("home") <-> split login ("auth")
+  // Editorial homepage ("home") <-> split login ("auth"), plus signed-in return-to-home support
   const [authView, setAuthView] = useState("home");
+  const [showHome, setShowHome] = useState(false);
   const [viewPhase, setViewPhase] = useState("idle");
   const viewTimersRef = useRef([]);
 
@@ -126,8 +127,9 @@ function App() {
       localStorage.getItem(ONBOARDING_STORAGE_KEY) !== "true"
   );
 
+  const isAuthenticated = Boolean(token);
   const projectsLoading = Boolean(token) && loadedToken !== token;
-  const isDashboardScreen = Boolean(token || isGuest) && !activeProject;
+  const isDashboardScreen = Boolean(token || isGuest) && !activeProject && !showHome;
 
   useEffect(() => {
     return () => {
@@ -322,6 +324,7 @@ function App() {
           setToken(data.access_token);
           setUser(data.user);
           setIsGuest(false);
+          setShowHome(false);
           setEmail("");
           setPassword("");
           setAuthPhase("idle");
@@ -345,11 +348,29 @@ function App() {
       graph_data: createDemoGraph(),
     };
     setIsGuest(true);
+    setShowHome(false);
     setProjects([demoProj]);
     if (options.openImmediately) {
       setActiveProject(demoProj);
     }
     openGuideIfFirstVisit();
+  }
+
+  function handleNavigateHome() {
+    setActiveProject(null);
+    setAuthView("home");
+    setShowHome(true);
+    setViewPhase("entering");
+    window.scrollTo({ top: 0 });
+    viewTimersRef.current.forEach((id) => clearTimeout(id));
+    const tDone = setTimeout(() => setViewPhase("idle"), 320);
+    viewTimersRef.current = [tDone];
+  }
+
+  function handleReturnToDashboard() {
+    setActiveProject(null);
+    setShowHome(false);
+    window.scrollTo({ top: 0 });
   }
 
   async function handleCreateProject(e) {
@@ -450,8 +471,8 @@ function App() {
     }
   }
 
-  // --- SCREEN 1: PUBLIC LANDING HOMEPAGE & AUTH GATE ---
-  if (!token && !isGuest) {
+  // --- SCREEN 1: PUBLIC LANDING HOMEPAGE & AUTH GATE (also accessible while signed in without logging out) ---
+  if ((!token && !isGuest) || showHome) {
     const viewStageClass = [
       "hp-view-stage",
       viewPhase === "exiting" || authCrossfading ? "is-exiting" : "",
@@ -473,12 +494,17 @@ function App() {
         )}
 
         <div className={viewStageClass}>
-          {authView === "home" ? (
+          {authView === "home" || showHome ? (
             <HomePage
               theme={theme}
               onThemeChange={handleThemeChange}
               onLaunchGuest={() => handleGuestMode({ openImmediately: true })}
-              onOpenAuth={(mode) => transitionPublicView("auth", mode)}
+              onOpenAuth={(mode) => {
+                setShowHome(false);
+                transitionPublicView("auth", mode);
+              }}
+              onOpenDashboard={handleReturnToDashboard}
+              isAuthenticated={isAuthenticated}
               onReplayIntro={handleReplayIntro}
               heroSettled={heroSettled}
             />
@@ -486,10 +512,16 @@ function App() {
             <div className="auth-shell">
               <header className="auth-topbar">
                 <div className="auth-topbar-left">
-                  <div className="brand-lockup">
-                    <BrandMark />
+                  <button
+                    type="button"
+                    onClick={() => transitionPublicView("home")}
+                    className="brand-lockup-btn brand-lockup brand-lockup--interactive"
+                    title="Back to home"
+                    aria-label="Back to Sceneplot home"
+                  >
+                    <BrandMark size={32} />
                     <span className="brand-wordmark">Sceneplot</span>
-                  </div>
+                  </button>
                   <span className="auth-topbar-sep" aria-hidden="true" />
                   <button
                     type="button"
@@ -601,6 +633,7 @@ function App() {
           onThemeChange={handleThemeChange}
           onOpenGuide={() => setGuideOpen(true)}
           onBack={() => setActiveProject(null)}
+          onGoHome={handleNavigateHome}
           onProjectSaved={(updatedProject) => {
             setActiveProject(updatedProject);
             setProjects((prev) =>
@@ -623,10 +656,16 @@ function App() {
     <div className="dashboard-shell">
       <nav className={`studio-nav ${showStickyDashboardTitle ? "is-scrolled" : ""}`.trim()}>
         <div className="studio-nav-left">
-          <div className="brand-lockup">
-            <BrandMark />
+          <button
+            type="button"
+            onClick={handleNavigateHome}
+            className="brand-lockup-btn brand-lockup brand-lockup--interactive"
+            title="Back to home"
+            aria-label="Back to Sceneplot home"
+          >
+            <BrandMark size={32} />
             <span className="brand-wordmark">Sceneplot</span>
-          </div>
+          </button>
 
           <button
             type="button"

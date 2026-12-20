@@ -32,48 +32,48 @@ const BEAT_EXPLORER_TABS = [
 
 const BEAT_SAMPLES = {
   dialogue: {
-    sceneTitle: "Evidence Room · 01:40",
+    sceneTitle: "Basement Stairs",
     kindLabel: "Dialogue",
     kindColor: "var(--kind-dialogue)",
     caption: "Speaker color bar, delivery note, and synced Cast Manager portrait.",
   },
   thought: {
-    sceneTitle: "Evidence Room · 01:40",
+    sceneTitle: "Unlock the Cellar",
     kindLabel: "Thought",
     kindColor: "var(--kind-narration)",
-    caption: "Internal character reasoning styled apart from spoken lines.",
+    caption: "Internal character reflection styled apart from spoken dialogue.",
   },
   action: {
-    sceneTitle: "Route A · Partner Suspended",
+    sceneTitle: "Barricade & Run",
     kindLabel: "Action",
     kindColor: "var(--kind-action)",
-    caption: "Stage actions and narrative consequences right beside the dialogue.",
+    caption: "Stage actions and narrative beats right beside spoken lines.",
   },
   sfx: {
-    sceneTitle: "Route B · Burned Evidence",
+    sceneTitle: "Unlock the Cellar",
     kindLabel: "SFX",
     kindColor: "var(--kind-action)",
     caption: "Monospace audio cues ready for sound implementation.",
   },
   ui: {
-    sceneTitle: "Route B · Burned Evidence",
+    sceneTitle: "Unlock the Cellar",
     kindLabel: "UI",
     kindColor: "var(--accent)",
-    caption: "Locked routes, companion status changes, and quest triggers inline.",
+    caption: "Locked routes, story flags, and quest outcomes inline.",
   },
 };
 
 const FILTER_DEMO_SCENES = [
-  { id: "s1", title: "Evidence Room · 01:40", kind: "Crossroads", color: "var(--kind-narration)", meta: "Act II · 2 choices" },
-  { id: "s2", title: "Route A · Partner Suspended", kind: "Consequence", color: "var(--kind-action)", meta: "By the Book" },
-  { id: "s3", title: "Route B · Burned Evidence", kind: "Consequence", color: "var(--kind-dialogue)", meta: "Accomplice" },
-  { id: "s4", title: "Pier 6 · Morning Shift", kind: "Quest", color: "var(--accent)", meta: "Route B · Follow-up" },
+  { id: "s1", title: "Basement Stairs", kind: "Crossroads", color: "var(--kind-dialogue)", meta: "Act I · 2 choices" },
+  { id: "s2", title: "Unlock the Cellar", kind: "Action", color: "var(--kind-action)", meta: "Open door" },
+  { id: "s3", title: "Barricade & Run", kind: "Narration", color: "var(--kind-narration)", meta: "Leave the house" },
+  { id: "s4", title: "Back Porch · Rain", kind: "Follow-up", color: "var(--accent)", meta: "Survived Act I" },
 ];
 
 const STUDIO_SHORTCUTS = [
   { id: "new-scene", label: "New scene card", keys: ["N"], feedback: "Creates a new scene card on the canvas" },
+  { id: "copy-paste", label: "Copy / Paste JSON", keys: ["Ctrl", "C", "V"], feedback: "Duplicates scenes & wires across stories as clean JSON" },
   { id: "save", label: "Save story graph", keys: ["Ctrl", "S"], feedback: "Saves the current graph to your project" },
-  { id: "undo", label: "Undo last edit", keys: ["Ctrl", "Z"], feedback: "Steps back through recent node and wire changes" },
   { id: "fit", label: "Fit canvas to view", keys: ["F"], feedback: "Frames all visible scene cards inside the viewport" },
 ];
 
@@ -296,14 +296,11 @@ function MultiBeatExplorerPanel() {
               <div className="beat-speaker-line">
                 <span className="beat-speaker-name">
                   <span className="speaker-tick" style={{ background: "var(--kind-dialogue)" }} />
-                  Hanna
+                  Maya
                 </span>
-                <span className="beat-delivery">quietly</span>
+                <span className="beat-delivery">grabbing your sleeve</span>
               </div>
-              <div>
-                If you log that recording, they pin the whole cover-up on me. Give me ten minutes
-                to wipe it.
-              </div>
+              <div>That&apos;s not me. Do not open that door.</div>
             </div>
           )}
 
@@ -312,37 +309,36 @@ function MultiBeatExplorerPanel() {
               <div className="beat-speaker-line">
                 <span className="beat-speaker-name">
                   <span className="speaker-tick" style={{ background: "var(--kind-narration)" }} />
-                  Internal
+                  Protagonist
                 </span>
-                <span className="beat-delivery">at the vault</span>
+                <span className="beat-delivery">internal</span>
               </div>
               <div>
-                Internal Affairs audits the vault at dawn. Wipe the tape and we&apos;re both on
-                the hook; lock it in and Hanna walks.
+                The voice stops mid-sentence. Something is standing two steps down.
               </div>
             </div>
           )}
 
           {beatType === "action" && (
             <div className="beat-item beat-action hp-beat-swap-in">
-              You seal the cassette inside the IA drop tray.
+              You wedge a chair under the handle and sprint out into the rain.
             </div>
           )}
 
           {beatType === "sfx" && (
             <div className="beat-sfx hp-beat-swap-in">
               <span className="beat-sfx-label">SFX</span>
-              <span>Bulk eraser hums — magnetic track wiped clean</span>
+              <span>Deadbolt clicks back — cold air rushes up the stairs</span>
             </div>
           )}
 
           {beatType === "ui" && (
             <div className="beat-ui hp-beat-swap-in">
               <div className="beat-ui-header">
-                <span>Path locked</span>
-                <span className="beat-ui-delivery">· Quest unlocked: Pier 6</span>
+                <span>Truth path started</span>
+                <span className="beat-ui-delivery">· Entity released</span>
               </div>
-              <div>Path locked · Quest unlocked: Pier 6 · IA Suspicion High</div>
+              <div>Truth path started · Entity released</div>
             </div>
           )}
         </div>
@@ -354,8 +350,8 @@ function MultiBeatExplorerPanel() {
 }
 
 function HorizontalTimelinePanel({ revealed }) {
-  const [route, setRoute] = useState("book");
-  const isRouteA = route === "book";
+  const [route, setRoute] = useState("open");
+  const isRouteA = route === "open";
 
   return (
     <article className="hp-bento-card has-sheen" onMouseMove={handleSheenMove}>
@@ -370,19 +366,19 @@ function HorizontalTimelinePanel({ revealed }) {
         <div className="hp-route-pills" role="group" aria-label="Trace consequence route">
           <button
             type="button"
-            onClick={() => setRoute("book")}
+            onClick={() => setRoute("open")}
             className={`hp-mini-pill t-press ${isRouteA ? "is-active" : ""}`.trim()}
             aria-pressed={isRouteA}
           >
-            By the Book
+            Open door
           </button>
           <button
             type="button"
-            onClick={() => setRoute("wipe")}
+            onClick={() => setRoute("run")}
             className={`hp-mini-pill t-press ${!isRouteA ? "is-active" : ""}`.trim()}
             aria-pressed={!isRouteA}
           >
-            Accomplice
+            Leave the house
           </button>
         </div>
       </div>
@@ -392,32 +388,32 @@ function HorizontalTimelinePanel({ revealed }) {
         <div className="hp-tl-col">
           <div className="hp-tl-node is-source">
             <div className="hp-tl-node-head">
-              <span>Evidence Room · 01:40</span>
-              <span className="hp-tl-tag">Act II</span>
+              <span>Basement Stairs</span>
+              <span className="hp-tl-tag">Act I</span>
             </div>
             <div className="hp-tl-rail-row">
               <span className="hp-tl-rail" style={{ background: "var(--kind-narration)" }} />
-              <span className="hp-tl-text">IA audits vault at dawn</span>
+              <span className="hp-tl-text">Lights die · Maya&apos;s voice behind door</span>
             </div>
             <div className="hp-tl-rail-row">
               <span className="hp-tl-rail" style={{ background: "var(--kind-dialogue)" }} />
-              <span className="hp-tl-text">Hanna · quietly</span>
+              <span className="hp-tl-text">Maya · grabbing your sleeve</span>
             </div>
             <div className="hp-tl-ports">
               <button
                 type="button"
-                onClick={() => setRoute("book")}
+                onClick={() => setRoute("open")}
                 className={`hp-tl-port ${isRouteA ? "is-active" : ""}`.trim()}
               >
-                <span>Lock the tape</span>
+                <span>Unlock cellar door</span>
                 <span className="hp-tl-dot" />
               </button>
               <button
                 type="button"
-                onClick={() => setRoute("wipe")}
+                onClick={() => setRoute("run")}
                 className={`hp-tl-port ${!isRouteA ? "is-active" : ""}`.trim()}
               >
-                <span>Wipe the tape</span>
+                <span>Barricade &amp; run</span>
                 <span className="hp-tl-dot" />
               </button>
             </div>
@@ -440,26 +436,26 @@ function HorizontalTimelinePanel({ revealed }) {
         <div className="hp-tl-col hp-tl-outcomes">
           <button
             type="button"
-            onClick={() => setRoute("book")}
+            onClick={() => setRoute("open")}
             className={`hp-tl-node hp-tl-outcome ${isRouteA ? "is-active" : "is-muted"}`.trim()}
           >
             <div className="hp-tl-node-head">
-              <span>Route A · Suspended</span>
+              <span>Unlock the Cellar</span>
               <span className="kind-dot" style={{ background: "var(--kind-action)" }} />
             </div>
-            <div className="hp-tl-outcome-meta">Hanna leaves · IA Clearance +1</div>
+            <div className="hp-tl-outcome-meta">Truth path started · Entity released</div>
           </button>
 
           <button
             type="button"
-            onClick={() => setRoute("wipe")}
+            onClick={() => setRoute("run")}
             className={`hp-tl-node hp-tl-outcome ${!isRouteA ? "is-active" : "is-muted"}`.trim()}
           >
             <div className="hp-tl-node-head">
-              <span>Route B · Burned Tape</span>
-              <span className="kind-dot" style={{ background: "var(--kind-dialogue)" }} />
+              <span>Barricade &amp; Run</span>
+              <span className="kind-dot" style={{ background: "var(--kind-narration)" }} />
             </div>
-            <div className="hp-tl-outcome-meta">Quest: Pier 6 · Suspicion High</div>
+            <div className="hp-tl-outcome-meta">Survived Act I · Mystery unresolved</div>
           </button>
         </div>
       </div>
@@ -774,7 +770,7 @@ function InstrumentPlayground() {
           <ExpandableSearch
             value={filterQuery}
             onChange={setFilterQuery}
-            placeholder="Try 'evidence' or 'pier 6'"
+            placeholder="Try 'cellar' or 'barricade'"
             ariaLabel="Filter demo scenes"
             matchCount={filterQuery.trim() ? matchedScenes.length : null}
             expandedWidth={204}
@@ -864,6 +860,8 @@ export default function HomePage({
   onThemeChange,
   onLaunchGuest,
   onOpenAuth,
+  onOpenDashboard,
+  isAuthenticated = false,
   onReplayIntro,
   heroSettled = true,
 }) {
@@ -969,8 +967,8 @@ export default function HomePage({
       <header className={`hp-header-wrap ${headerScrolled ? "is-scrolled" : ""}`.trim()}>
         <div className="hp-header">
           <div className="hp-header-inner">
-            <a href="#top" onClick={handleScrollTop} className="brand-lockup hp-brand-link">
-              <BrandMark size={24} />
+            <a href="#top" onClick={handleScrollTop} className="brand-lockup brand-lockup--interactive hp-brand-link">
+              <BrandMark size={32} />
               <span className="brand-wordmark">Sceneplot</span>
             </a>
 
@@ -1011,13 +1009,23 @@ export default function HomePage({
                   <IconRotateCcw size={15} />
                 </span>
               </button>
-              <button
-                type="button"
-                onClick={() => onOpenAuth("login")}
-                className="btn-secondary btn-sm t-press"
-              >
-                Sign in
-              </button>
+              {isAuthenticated ? (
+                <button
+                  type="button"
+                  onClick={onOpenDashboard}
+                  className="btn-secondary btn-sm t-press"
+                >
+                  Your stories
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth("login")}
+                  className="btn-secondary btn-sm t-press"
+                >
+                  Sign in
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1025,7 +1033,7 @@ export default function HomePage({
 
       {/* Main Content — Hero Blur-to-Sharp Settle overlapping the rising preloader curtain */}
       <main className={`hp-hero-viewport ${heroSettled ? "is-settled" : "is-pre-settle"}`}>
-        {/* Section 1: Hero + Wide Interactive Evidence Room Stage */}
+        {/* Section 1: Hero + Wide Interactive Two Voices Stage */}
         <section id="demo" className="hp-hero-section">
           <div className="hp-hero-copy">
             <h1 className="hp-hero-title hp-stagger hp-stagger-1">
@@ -1190,13 +1198,23 @@ export default function HomePage({
                   <IconArrowRight size={15} />
                 </span>
               </MagneticButton>
-              <button
-                type="button"
-                onClick={() => onOpenAuth("register")}
-                className="btn-secondary hp-cta-secondary t-press"
-              >
-                Sign in / Create account
-              </button>
+              {isAuthenticated ? (
+                <button
+                  type="button"
+                  onClick={onOpenDashboard}
+                  className="btn-secondary hp-cta-secondary t-press"
+                >
+                  Your stories
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth("register")}
+                  className="btn-secondary hp-cta-secondary t-press"
+                >
+                  Sign in / Create account
+                </button>
+              )}
             </div>
           </div>
         </section>
@@ -1211,7 +1229,7 @@ export default function HomePage({
               <div className="hp-yf-col hp-yf-col--brand" style={{ "--col-step": 0 }}>
                 <a href="#top" onClick={handleScrollTop} className="hp-yf-brand">
                   <span className="hp-yf-brand-mark" aria-hidden="true">
-                    <BrandMark size={24} />
+                    <BrandMark size={28} />
                   </span>
                   <span className="hp-yf-wordmark">Sceneplot</span>
                 </a>
@@ -1231,13 +1249,23 @@ export default function HomePage({
                     >
                       Guest sandbox
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenAuth("login")}
-                      className="hp-yf-link-btn"
-                    >
-                      Sign in
-                    </button>
+                    {isAuthenticated ? (
+                      <button
+                        type="button"
+                        onClick={onOpenDashboard}
+                        className="hp-yf-link-btn"
+                      >
+                        Your stories
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onOpenAuth("login")}
+                        className="hp-yf-link-btn"
+                      >
+                        Sign in
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={onReplayIntro}
@@ -1261,25 +1289,18 @@ export default function HomePage({
                     <a
                       href="https://github.com/FeryelDell"
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="hp-yf-link"
                     >
                       GitHub
                     </a>
                     <a
-                      href="https://github.com/FeryelDell/Portfolio"
+                      href="https://feryeldell.github.io/Portfolio/"
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="hp-yf-link"
                     >
                       Portfolio
-                    </a>
-                    <a
-                      href="#controls"
-                      onClick={(e) => handleNavClick(e, "controls")}
-                      className="hp-yf-link"
-                    >
-                      Keyboard shortcuts
                     </a>
                   </div>
                 </div>

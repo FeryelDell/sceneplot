@@ -1,110 +1,64 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { IconCornerDownRight, IconRotateCcw } from "./Icons";
+import {
+  MoodGlyph,
+  NodeKindGlyph,
+  NodeMoodAtmosphere,
+  NodeSilhouetteChrome,
+} from "./DialogueNode";
 import { RollingNumber, SquashToggle, TextSwap } from "./MotionPrimitives";
 import { handleSheenMove } from "./motionUtils";
 
+const WIRE_COLORS = {
+  open: "#E05263",
+  run: "#7EA6F6",
+};
+
 const INSPECT_PREVIEW = {
-  book: {
-    speaker: "Hanna",
-    speakerColor: "var(--kind-dialogue)",
-    mood: "stepping back · Route A · Partner Suspended",
-    line: "Fine. Don't call me next time you're cornered out there.",
-    badge: "Path locked · Hanna leaves party · IA Clearance +1",
+  open: {
+    speaker: "Protagonist",
+    speakerColor: "var(--kind-action)",
+    mood: "internal · Unlock the Cellar",
+    line: "The voice stops mid-sentence. Something is standing two steps down.",
+    badge: "Truth path started · Entity released",
   },
-  wipe: {
-    speaker: "Hanna",
-    speakerColor: "var(--kind-dialogue)",
-    mood: "exhaling · Route B · Burned Evidence",
-    line: "I owe you one. Meet me at the docks before morning shift.",
-    badge: "Path locked · Quest unlocked: Pier 6 · IA Suspicion High",
+  run: {
+    speaker: "SFX",
+    speakerColor: "var(--kind-narration)",
+    mood: "Barricade & Run · Act I",
+    line: "From inside the cellar, three polite knocks answer behind you",
+    badge: "Survived Act I · Mystery unresolved",
   },
 };
 
 const PLAYBACK_SEQUENCES = {
-  book: [
+  open: [
     {
       target: "source",
-      beatIndex: 0,
-      speaker: "Narration",
-      speakerColor: "var(--kind-narration)",
-      mood: "Evidence Room · 01:40 · Line 1",
-      line: "Internal Affairs audits the vault at dawn. Hanna holds the only copy of the missing tape.",
-      durationMs: 1650,
-    },
-    {
-      target: "source",
-      beatIndex: 1,
-      speaker: "Hanna",
-      speakerColor: "var(--kind-dialogue)",
-      mood: "quietly · Dialogue",
-      line: "If you log that recording, they pin the whole cover-up on me. Give me ten minutes to wipe it.",
-      durationMs: 1750,
-    },
-    {
-      target: "choice",
-      beatIndex: 0,
-      fireWire: true,
-      speaker: "Player choice",
-      speakerColor: "var(--accent)",
-      mood: "By the Book · Tracing branch",
-      line: "Lock the tape into Evidence",
-      durationMs: 1050,
-    },
-    {
-      target: "branch",
       beatIndex: 0,
       speaker: "Action",
-      speakerColor: "var(--kind-action)",
-      mood: "Route A · Partner Suspended · Line 1",
-      line: "You seal the cassette inside the IA drop tray.",
-      durationMs: 1250,
-    },
-    {
-      target: "branch",
-      beatIndex: 1,
-      speaker: "Hanna",
-      speakerColor: "var(--kind-dialogue)",
-      mood: "stepping back · Dialogue",
-      line: "Fine. Don't call me next time you're cornered out there.",
-      durationMs: 1850,
-    },
-    {
-      target: "branch",
-      beatIndex: 2,
-      speaker: "HUD",
-      speakerColor: "var(--accent)",
-      mood: "Consequence · UI",
-      line: "Path locked · Hanna leaves party · IA Clearance +1",
-      durationMs: 1900,
-    },
-  ],
-  wipe: [
-    {
-      target: "source",
-      beatIndex: 0,
-      speaker: "Narration",
       speakerColor: "var(--kind-narration)",
-      mood: "Evidence Room · 01:40 · Line 1",
-      line: "Internal Affairs audits the vault at dawn. Hanna holds the only copy of the missing tape.",
-      durationMs: 1650,
-    },
-    {
-      target: "source",
-      beatIndex: 1,
-      speaker: "Hanna",
-      speakerColor: "var(--kind-dialogue)",
-      mood: "quietly · Dialogue",
-      line: "If you log that recording, they pin the whole cover-up on me. Give me ten minutes to wipe it.",
+      mood: "Basement Stairs · Act I",
+      line: "The hallway lights die. From behind the locked cellar door, someone calls your name in Maya's exact voice.",
       durationMs: 1750,
     },
     {
-      target: "choice",
+      target: "source",
       beatIndex: 1,
+      speaker: "Maya",
+      speakerColor: "var(--kind-dialogue)",
+      mood: "grabbing your sleeve · Dialogue",
+      line: "That's not me. Do not open that door.",
+      durationMs: 1650,
+    },
+    {
+      target: "choice",
+      beatIndex: 0,
       fireWire: true,
       speaker: "Player choice",
-      speakerColor: "var(--accent)",
-      mood: "Accomplice · Tracing branch",
-      line: "Wipe the tape and cover for her",
+      speakerColor: WIRE_COLORS.open,
+      mood: "Open door · Tracing branch",
+      line: "Unlock the cellar door",
       durationMs: 1050,
     },
     {
@@ -112,26 +66,83 @@ const PLAYBACK_SEQUENCES = {
       beatIndex: 0,
       speaker: "SFX",
       speakerColor: "var(--kind-action)",
-      mood: "Route B · Burned Evidence · Line 1",
-      line: "Bulk eraser hums — magnetic track wiped clean",
-      durationMs: 1250,
+      mood: "Unlock the Cellar · Line 1",
+      line: "Deadbolt clicks back — cold air rushes up the stairs",
+      durationMs: 1350,
     },
     {
       target: "branch",
       beatIndex: 1,
-      speaker: "Hanna",
-      speakerColor: "var(--kind-dialogue)",
-      mood: "exhaling · Dialogue",
-      line: "I owe you one. Meet me at the docks before morning shift.",
+      speaker: "Protagonist",
+      speakerColor: "var(--kind-narration)",
+      mood: "internal · Thought",
+      line: "The voice stops mid-sentence. Something is standing two steps down.",
       durationMs: 1850,
     },
     {
       target: "branch",
       beatIndex: 2,
       speaker: "HUD",
-      speakerColor: "var(--accent)",
+      speakerColor: WIRE_COLORS.open,
       mood: "Consequence · UI",
-      line: "Path locked · Quest unlocked: Pier 6 · IA Suspicion High",
+      line: "Truth path started · Entity released",
+      durationMs: 1900,
+    },
+  ],
+  run: [
+    {
+      target: "source",
+      beatIndex: 0,
+      speaker: "Action",
+      speakerColor: "var(--kind-narration)",
+      mood: "Basement Stairs · Act I",
+      line: "The hallway lights die. From behind the locked cellar door, someone calls your name in Maya's exact voice.",
+      durationMs: 1750,
+    },
+    {
+      target: "source",
+      beatIndex: 1,
+      speaker: "Maya",
+      speakerColor: "var(--kind-dialogue)",
+      mood: "grabbing your sleeve · Dialogue",
+      line: "That's not me. Do not open that door.",
+      durationMs: 1650,
+    },
+    {
+      target: "choice",
+      beatIndex: 1,
+      fireWire: true,
+      speaker: "Player choice",
+      speakerColor: WIRE_COLORS.run,
+      mood: "Leave the house · Tracing branch",
+      line: "Barricade it and run",
+      durationMs: 1050,
+    },
+    {
+      target: "branch",
+      beatIndex: 0,
+      speaker: "Action",
+      speakerColor: "var(--kind-narration)",
+      mood: "Barricade & Run · Line 1",
+      line: "You wedge a chair under the handle and sprint out into the rain.",
+      durationMs: 1450,
+    },
+    {
+      target: "branch",
+      beatIndex: 1,
+      speaker: "SFX",
+      speakerColor: "var(--kind-action)",
+      mood: "Barricade & Run · Audio",
+      line: "From inside the cellar, three polite knocks answer behind you",
+      durationMs: 1850,
+    },
+    {
+      target: "branch",
+      beatIndex: 2,
+      speaker: "HUD",
+      speakerColor: WIRE_COLORS.run,
+      mood: "Consequence · UI",
+      line: "Survived Act I · Mystery unresolved",
       durationMs: 1900,
     },
   ],
@@ -140,15 +151,15 @@ const PLAYBACK_SEQUENCES = {
 function computeStageLayout(width, height, variant, measuredHeights) {
   const isHero = variant === "hero";
   const safeW = Math.max(width || (isHero ? 1040 : 740), 340);
-  const srcH = measuredHeights?.sourceH || 300;
-  const branchAH = measuredHeights?.branchAH || 244;
-  const branchBH = measuredHeights?.branchBH || 244;
-  const verticalGap = 40; // Clean 40px breathing room (4px grid)
+  const srcH = measuredHeights?.sourceH || 308;
+  const branchAH = measuredHeights?.branchAH || 256;
+  const branchBH = measuredHeights?.branchBH || 256;
+  const verticalGap = isHero ? 48 : 44; // Generous breathing room so cards never overlap
   const compact = safeW < (isHero ? 780 : 660);
 
   if (compact) {
-    const pad = 16;
-    const stackGap = 24;
+    const pad = 20;
+    const stackGap = 28;
     const ySource = pad;
     const yBranchA = ySource + srcH + stackGap;
     const yBranchB = yBranchA + branchAH + stackGap;
@@ -158,20 +169,20 @@ function computeStageLayout(width, height, variant, measuredHeights) {
         branchA: { x: 16, y: yBranchA },
         branchB: { x: 16, y: yBranchB },
       },
-      minHeight: yBranchB + branchBH + pad + 8,
+      minHeight: yBranchB + branchBH + pad + 12,
     };
   }
 
   const sourceW = isHero ? 356 : 308;
-  const targetW = isHero ? 340 : 292;
-  const maxGap = isHero ? 136 : 84;
-  const minGap = isHero ? 88 : 56;
+  const targetW = isHero ? 344 : 296;
+  const maxGap = isHero ? 156 : 96;
+  const minGap = isHero ? 96 : 64;
   const gapX = Math.max(minGap, Math.min(maxGap, safeW - sourceW - targetW - 48));
   const totalW = sourceW + gapX + targetW;
   const startX = Math.max(24, Math.round((safeW - totalW) / 2));
 
   const rightStackH = branchAH + verticalGap + branchBH;
-  const padY = 24;
+  const padY = 28;
   const requiredH = Math.max(rightStackH, srcH) + padY * 2;
   const canvasH = Math.max(height || 0, requiredH);
 
@@ -188,9 +199,16 @@ function computeStageLayout(width, height, variant, measuredHeights) {
   };
 }
 
-function makeCubicBezier(from, to) {
-  const dx = Math.max(56, Math.abs(to.x - from.x) * 0.48);
-  return `M ${from.x.toFixed(1)} ${from.y.toFixed(1)} C ${(from.x + dx).toFixed(1)} ${from.y.toFixed(1)}, ${(to.x - dx).toFixed(1)} ${to.y.toFixed(1)}, ${to.x.toFixed(1)} ${to.y.toFixed(1)}`;
+function makeCubicBezierWithMidpoint(from, to) {
+  const dx = Math.max(60, Math.abs(to.x - from.x) * 0.48);
+  const c1x = from.x + dx;
+  const c1y = from.y;
+  const c2x = to.x - dx;
+  const c2y = to.y;
+  const path = `M ${from.x.toFixed(1)} ${from.y.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${to.x.toFixed(1)} ${to.y.toFixed(1)}`;
+  const midX = 0.125 * from.x + 0.375 * c1x + 0.375 * c2x + 0.125 * to.x;
+  const midY = 0.125 * from.y + 0.375 * c1y + 0.375 * c2y + 0.125 * to.y;
+  return { path, midX, midY };
 }
 
 export default function BackstageStage({ variant = "hero" }) {
@@ -202,22 +220,26 @@ export default function BackstageStage({ variant = "hero" }) {
   const sourceCardRef = useRef(null);
   const branchACardRef = useRef(null);
   const branchBCardRef = useRef(null);
-  const choiceThreadRef = useRef(null);
-  const choiceAudioRef = useRef(null);
+  const choiceOpenRef = useRef(null);
+  const choiceRunRef = useRef(null);
+  const openDotRef = useRef(null);
+  const runDotRef = useRef(null);
   const dragRef = useRef(null);
   const hasMovedRef = useRef(false);
 
-  const initialLayout = computeStageLayout(isHero ? 1040 : 740, isHero ? 580 : 560, variant);
+  const initialLayout = computeStageLayout(isHero ? 1040 : 740, isHero ? 610 : 580, variant);
   const [positions, setPositions] = useState(initialLayout.positions);
   const [canvasMinHeight, setCanvasMinHeight] = useState(initialLayout.minHeight);
   const [anchors, setAnchors] = useState({
-    sourceW: isHero ? 356 : 308,
-    threadY: 236,
-    audioY: 278,
+    openX: isHero ? 356 : 308,
+    openY: 236,
+    runX: isHero ? 356 : 308,
+    runY: 278,
   });
+  const [branchADims, setBranchADims] = useState({ w: isHero ? 344 : 296, h: 256 });
   const [draggingId, setDraggingId] = useState(null);
   const [hasDragged, setHasDragged] = useState(false);
-  const [activeBranch, setActiveBranch] = useState("book");
+  const [activeBranch, setActiveBranch] = useState("open");
   const [playBeat, setPlayBeat] = useState(false);
   const [playStep, setPlayStep] = useState(0);
   const [pulseCount, setPulseCount] = useState(0);
@@ -229,26 +251,42 @@ export default function BackstageStage({ variant = "hero" }) {
     const branchBCard = branchBCardRef.current;
 
     const measuredHeights = {
-      sourceH: srcCard?.offsetHeight || 304,
-      branchAH: branchACard?.offsetHeight || 248,
-      branchBH: branchBCard?.offsetHeight || 248,
+      sourceH: srcCard?.offsetHeight || 308,
+      branchAH: branchACard?.offsetHeight || 256,
+      branchBH: branchBCard?.offsetHeight || 256,
     };
 
+    if (branchACard) {
+      const w = branchACard.offsetWidth || (isHero ? 344 : 296);
+      const h = branchACard.offsetHeight || 256;
+      setBranchADims((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    }
+
     if (srcCard) {
-      const threadBtn = choiceThreadRef.current;
-      const audioBtn = choiceAudioRef.current;
+      const openBtn = choiceOpenRef.current;
+      const runBtn = choiceRunRef.current;
+      const openDot = openDotRef.current;
+      const runDot = runDotRef.current;
       const srcRect = srcCard.getBoundingClientRect();
-      const threadY = threadBtn
-        ? threadBtn.getBoundingClientRect().top - srcRect.top + threadBtn.offsetHeight / 2
+      const srcW = srcCard.offsetWidth || (isHero ? 356 : 308);
+      const openRect = openDot ? openDot.getBoundingClientRect() : openBtn?.getBoundingClientRect();
+      const runRect = runDot ? runDot.getBoundingClientRect() : runBtn?.getBoundingClientRect();
+      const openX = srcW;
+      const openY = openRect
+        ? openRect.top - srcRect.top + openRect.height / 2
         : 236;
-      const audioY = audioBtn
-        ? audioBtn.getBoundingClientRect().top - srcRect.top + audioBtn.offsetHeight / 2
+      const runX = srcW;
+      const runY = runRect
+        ? runRect.top - srcRect.top + runRect.height / 2
         : 278;
-      setAnchors({
-        sourceW: srcCard.offsetWidth || (isHero ? 356 : 308),
-        threadY,
-        audioY,
-      });
+      setAnchors((prev) =>
+        Math.abs(prev.openX - openX) < 0.5 &&
+        Math.abs(prev.openY - openY) < 0.5 &&
+        Math.abs(prev.runX - runX) < 0.5 &&
+        Math.abs(prev.runY - runY) < 0.5
+          ? prev
+          : { openX, openY, runX, runY }
+      );
     }
 
     if (canvas) {
@@ -267,14 +305,25 @@ export default function BackstageStage({ variant = "hero" }) {
 
   useLayoutEffect(() => {
     measureLayout();
+    let cancelled = false;
+    document.fonts?.ready?.then(() => {
+      if (!cancelled) measureLayout();
+    });
     const canvas = canvasRef.current;
-    if (!canvas || typeof ResizeObserver === "undefined") return;
+    if (!canvas || typeof ResizeObserver === "undefined") {
+      return () => {
+        cancelled = true;
+      };
+    }
     const observer = new ResizeObserver(() => measureLayout());
     observer.observe(canvas);
     if (sourceCardRef.current) observer.observe(sourceCardRef.current);
     if (branchACardRef.current) observer.observe(branchACardRef.current);
     if (branchBCardRef.current) observer.observe(branchBCardRef.current);
-    return () => observer.disconnect();
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
   }, [measureLayout]);
 
   const sequence = PLAYBACK_SEQUENCES[activeBranch];
@@ -334,9 +383,9 @@ export default function BackstageStage({ variant = "hero" }) {
     if (!drag || drag.cardId !== cardId) return;
     const canvas = canvasRef.current;
     const maxW = canvas ? canvas.clientWidth : 1040;
-    const maxH = canvas ? Math.max(canvas.clientHeight, canvasMinHeight) : 580;
+    const maxH = canvas ? Math.max(canvas.clientHeight, canvasMinHeight) : 600;
     const nextX = Math.max(12, Math.min(maxW - drag.cardW - 12, drag.origX + (e.clientX - drag.startX)));
-    const nextY = Math.max(12, Math.min(maxH - drag.cardH - 12, drag.origY + (e.clientY - drag.startY)));
+    const nextY = Math.max(16, Math.min(maxH - drag.cardH - 12, drag.origY + (e.clientY - drag.startY)));
 
     if (!hasMovedRef.current && (Math.abs(e.clientX - drag.startX) > 3 || Math.abs(e.clientY - drag.startY) > 3)) {
       hasMovedRef.current = true;
@@ -363,32 +412,35 @@ export default function BackstageStage({ variant = "hero" }) {
     measureLayout();
   }
 
-  const threadFrom = {
-    x: positions.source.x + anchors.sourceW,
-    y: positions.source.y + anchors.threadY,
+  const openFrom = {
+    x: positions.source.x + anchors.openX,
+    y: positions.source.y + anchors.openY,
   };
-  const audioFrom = {
-    x: positions.source.x + anchors.sourceW,
-    y: positions.source.y + anchors.audioY,
+  const runFrom = {
+    x: positions.source.x + anchors.runX,
+    y: positions.source.y + anchors.runY,
   };
+  // Exact center of .stage-in-port (left: -5px, top: 24px, width: 10px, height: 10px)
   const branchATo = {
     x: positions.branchA.x,
-    y: positions.branchA.y + 26,
+    y: positions.branchA.y + 29,
   };
   const branchBTo = {
     x: positions.branchB.x,
-    y: positions.branchB.y + 26,
+    y: positions.branchB.y + 29,
   };
 
-  const pathThread = makeCubicBezier(threadFrom, branchATo);
-  const pathAudio = makeCubicBezier(audioFrom, branchBTo);
-  const isRouteA = activeBranch === "book";
-  const activePath = isRouteA ? pathThread : pathAudio;
+  const wireOpen = makeCubicBezierWithMidpoint(openFrom, branchATo);
+  const wireRun = makeCubicBezierWithMidpoint(runFrom, branchBTo);
+  const isRouteA = activeBranch === "open";
+  const activeWire = isRouteA ? wireOpen : wireRun;
+  const activeWireColor = isRouteA ? WIRE_COLORS.open : WIRE_COLORS.run;
 
   const isSourcePlaying = playBeat && activePlayBeat?.target === "source";
   const isChoicePlaying = playBeat && activePlayBeat?.target === "choice";
   const isBranchPlaying = playBeat && activePlayBeat?.target === "branch";
 
+  const sourceSelected = !playBeat || isSourcePlaying || isChoicePlaying;
   const branchAIlluminated = isRouteA && (!playBeat || isBranchPlaying || isChoicePlaying);
   const branchBIlluminated = !isRouteA && (!playBeat || isBranchPlaying || isChoicePlaying);
 
@@ -401,7 +453,7 @@ export default function BackstageStage({ variant = "hero" }) {
   const targetWidthClass = isHero ? "hp-stage-card-target" : "stage-card-target";
 
   return (
-    <div className={shellClass} aria-label="Interactive Evidence Room branching scene graph">
+    <div className={shellClass} aria-label="Interactive Basement Stairs branching scene graph">
       {isHero && (
         <div className="rpg-frame-corners" aria-hidden="true">
           <span className="rpg-corner rpg-corner--tl" />
@@ -427,7 +479,7 @@ export default function BackstageStage({ variant = "hero" }) {
             branches
           </span>
           <span>·</span>
-          <span>Evidence Room · Act II</span>
+          <span>Two Voices · Act I</span>
         </div>
 
         <div className="stage-controls">
@@ -458,32 +510,48 @@ export default function BackstageStage({ variant = "hero" }) {
         style={{ minHeight: `${canvasMinHeight}px` }}
       >
         <svg className="stage-wires-svg" aria-hidden="true">
+          {/* Wire A: Open door (#E05263 Crimson) */}
           <path
-            d={pathThread}
+            d={wireOpen.path}
+            className={`stage-wire-glow ${isRouteA ? "is-active" : ""}`.trim()}
+            stroke={WIRE_COLORS.open}
+          />
+          <path
+            d={wireOpen.path}
             className={`stage-wire-path ${isRouteA ? "is-active" : "is-dimmed"} ${isChoicePlaying && isRouteA ? "is-firing" : ""}`.trim()}
+            style={{ "--stage-wire-color": WIRE_COLORS.open }}
+          />
+
+          {/* Wire B: Leave the house (#7EA6F6 Slate-Blue) */}
+          <path
+            d={wireRun.path}
+            className={`stage-wire-glow ${!isRouteA ? "is-active" : ""}`.trim()}
+            stroke={WIRE_COLORS.run}
           />
           <path
-            d={pathAudio}
+            d={wireRun.path}
             className={`stage-wire-path ${!isRouteA ? "is-active" : "is-dimmed"} ${isChoicePlaying && !isRouteA ? "is-firing" : ""}`.trim()}
+            style={{ "--stage-wire-color": WIRE_COLORS.run }}
           />
-          <path id={activePathId} d={activePath} fill="none" stroke="none" />
+
+          <path id={activePathId} d={activeWire.path} fill="none" stroke="none" />
 
           {/* Ambient signal pulse along active branch */}
-          <circle r="6" className="stage-wire-pulse-ring">
+          <circle r="6" className="stage-wire-pulse-ring" style={{ fill: activeWireColor }}>
             <animateMotion dur={playBeat ? "1.35s" : "2.1s"} repeatCount="indefinite" rotate="auto">
               <mpath href={`#${activePathId}`} />
             </animateMotion>
           </circle>
-          <circle r="3" className="stage-wire-pulse">
+          <circle r="3" className="stage-wire-pulse" style={{ fill: activeWireColor }}>
             <animateMotion dur={playBeat ? "1.35s" : "2.1s"} repeatCount="indefinite" rotate="auto">
               <mpath href={`#${activePathId}`} />
             </animateMotion>
           </circle>
 
-          {/* Bright amber signal burst fired on choice pick or playback transition */}
+          {/* Bright semantic signal burst fired on choice pick or playback transition */}
           {pulseCount > 0 && (
             <g key={`${activeBranch}-${pulseCount}`}>
-              <circle r="10" className="hp-wire-burst-ring">
+              <circle r="10" className="hp-wire-burst-ring" style={{ fill: activeWireColor }}>
                 <animateMotion
                   dur="0.62s"
                   repeatCount="1"
@@ -502,7 +570,7 @@ export default function BackstageStage({ variant = "hero" }) {
                   fill="freeze"
                 />
               </circle>
-              <circle r="4.5" className="hp-wire-burst-core">
+              <circle r="4.5" className="hp-wire-burst-core" style={{ fill: activeWireColor }}>
                 <animateMotion
                   dur="0.62s"
                   repeatCount="1"
@@ -525,194 +593,289 @@ export default function BackstageStage({ variant = "hero" }) {
           )}
         </svg>
 
-        {/* Scene 1: Evidence Room · 01:40 */}
+        {/* Clickable Midpoint Obsidian-Glass Wire Labels matching CustomEdge */}
+        <button
+          type="button"
+          onClick={() => selectBranch("open")}
+          className={`story-edge-label has-custom-color stage-wire-label ${isRouteA ? "is-selected" : "is-dimmed"}`.trim()}
+          style={{
+            "--wire-color": WIRE_COLORS.open,
+            transform: `translate(-50%, -50%) translate3d(${wireOpen.midX.toFixed(1)}px, ${wireOpen.midY.toFixed(1)}px, 0)`,
+          }}
+        >
+          <span className="story-edge-label-dot" aria-hidden="true" />
+          <span className="story-edge-label-text">Open door</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => selectBranch("run")}
+          className={`story-edge-label has-custom-color stage-wire-label ${!isRouteA ? "is-selected" : "is-dimmed"}`.trim()}
+          style={{
+            "--wire-color": WIRE_COLORS.run,
+            transform: `translate(-50%, -50%) translate3d(${wireRun.midX.toFixed(1)}px, ${wireRun.midY.toFixed(1)}px, 0)`,
+          }}
+        >
+          <span className="story-edge-label-dot" aria-hidden="true" />
+          <span className="story-edge-label-text">Leave the house</span>
+        </button>
+
+        {/* Scene 1: Basement Stairs (Dialogue silhouette + Mysterious violet nebula mood) */}
         <div
           ref={sourceCardRef}
-          className={`stage-card ${sourceWidthClass} has-sheen ${!playBeat || isSourcePlaying || isChoicePlaying ? "is-selected" : ""} ${draggingId === "source" ? "is-dragging" : ""}`.trim()}
-          style={{ transform: `translate3d(${positions.source.x}px, ${positions.source.y}px, 0)` }}
+          className={`scene-node stage-card stage-living-node ${sourceWidthClass} has-sheen ${sourceSelected ? "is-selected" : ""} ${draggingId === "source" ? "is-dragging" : ""}`.trim()}
+          data-node-type="dialogue"
+          data-mood="mysterious"
+          style={{
+            "--node-kind-color": "var(--kind-dialogue)",
+            "--mood-color": "#9D7BFF",
+            transform: `translate3d(${positions.source.x}px, ${positions.source.y}px, 0)`,
+          }}
           onMouseMove={handleSheenMove}
           onPointerDown={(e) => handleCardPointerDown("source", e)}
           onPointerMove={(e) => handleCardPointerMove("source", e)}
           onPointerUp={(e) => handleCardPointerUp("source", e)}
           onPointerCancel={(e) => handleCardPointerUp("source", e)}
         >
-          <span className="card-sheen" aria-hidden="true" />
-          <div className="stage-card-head">
-            <span className="stage-card-title">Evidence Room · 01:40</span>
-            <span className="stage-card-meta-group">
-              <span className="stage-act-pill">Act II</span>
-              <span className="stage-card-kind">
-                <span className="kind-dot" style={{ background: "var(--kind-narration)" }} />
-                Crossroads
-              </span>
-            </span>
-          </div>
-
-          <div className="stage-card-body">
-            <div
-              className={`beat-item beat-action stage-beat-row ${isSourcePlaying && activePlayBeat?.beatIndex === 0 ? "is-playing-beat" : ""}`.trim()}
-            >
-              Internal Affairs audits the vault at dawn. Hanna holds the only copy of the missing
-              tape.
-            </div>
-            <div
-              className={`beat-item stage-beat-row ${isSourcePlaying && activePlayBeat?.beatIndex === 1 ? "is-playing-beat" : ""}`.trim()}
-            >
-              <div className="beat-speaker-line">
-                <span className="beat-speaker-name">
-                  <span className="speaker-tick" style={{ background: "var(--kind-dialogue)" }} />
-                  Hanna
-                </span>
-                <span className="beat-delivery">quietly</span>
-              </div>
-              <div>
-                If you log that recording, they pin the whole cover-up on me. Give me ten minutes
-                to wipe it.
-              </div>
+          <div className="scene-node-shell-wrap" aria-hidden="true">
+            <div className="scene-node-shell">
+              <div className="scene-node-surface" />
+              <NodeMoodAtmosphere mood="mysterious" />
+              <span className="card-sheen" />
             </div>
           </div>
+          <NodeSilhouetteChrome kind="dialogue" selected={sourceSelected} isAngry={false} />
 
-          <div className="stage-card-choices">
-            <button
-              ref={choiceThreadRef}
-              type="button"
-              onClick={() => selectBranch("book")}
-              className={`stage-choice-btn ${isRouteA ? "is-active" : ""} ${isChoicePlaying && isRouteA ? "is-playing-choice" : ""}`.trim()}
-              aria-pressed={isRouteA}
-            >
-              <span className="hp-choice-label">
-                <span className="node-choice-icon">
-                  <IconCornerDownRight size={14} />
+          <div className="scene-node-content">
+            <div className="node-header stage-card-head">
+              <div className="stage-card-title-group">
+                <span className="stage-card-title">Basement Stairs</span>
+                <span className="stage-act-pill">Act I</span>
+              </div>
+              <span className="stage-card-meta-group">
+                <span className="node-mood-pill has-mood-color">
+                  <MoodGlyph mood="mysterious" />
+                  <span>Mysterious</span>
                 </span>
-                <span className="stage-choice-text">Lock the tape into Evidence</span>
+                <span className="node-kind-cue">
+                  <span className="node-kind-glyph" style={{ color: "var(--kind-dialogue)" }}>
+                    <NodeKindGlyph kind="dialogue" size={13} />
+                  </span>
+                  <span>Dialogue</span>
+                </span>
               </span>
-              <span className="stage-choice-right">
-                <span className="stage-choice-tag">By the Book</span>
-                <span className="stage-choice-dot" />
-              </span>
-            </button>
+            </div>
 
-            <button
-              ref={choiceAudioRef}
-              type="button"
-              onClick={() => selectBranch("wipe")}
-              className={`stage-choice-btn ${!isRouteA ? "is-active" : ""} ${isChoicePlaying && !isRouteA ? "is-playing-choice" : ""}`.trim()}
-              aria-pressed={!isRouteA}
-            >
-              <span className="hp-choice-label">
-                <span className="node-choice-icon">
-                  <IconCornerDownRight size={14} />
+            <div className="stage-card-body">
+              <div
+                className={`beat-item beat-action stage-beat-row ${isSourcePlaying && activePlayBeat?.beatIndex === 0 ? "is-playing-beat" : ""}`.trim()}
+              >
+                The hallway lights die. From behind the locked cellar door, someone calls your name
+                in Maya&apos;s exact voice.
+              </div>
+              <div
+                className={`beat-item stage-beat-row ${isSourcePlaying && activePlayBeat?.beatIndex === 1 ? "is-playing-beat" : ""}`.trim()}
+              >
+                <div className="beat-speaker-line">
+                  <span className="beat-speaker-name">
+                    <span className="speaker-tick" style={{ background: "var(--kind-dialogue)" }} />
+                    Maya
+                  </span>
+                  <span className="beat-delivery">grabbing your sleeve</span>
+                </div>
+                <div>That&apos;s not me. Do not open that door.</div>
+              </div>
+            </div>
+
+            <div className="stage-card-choices">
+              <button
+                ref={choiceOpenRef}
+                type="button"
+                onClick={() => selectBranch("open")}
+                className={`stage-choice-btn ${isRouteA ? "is-active" : ""} ${isChoicePlaying && isRouteA ? "is-playing-choice" : ""}`.trim()}
+                style={{ "--choice-wire-color": WIRE_COLORS.open }}
+                aria-pressed={isRouteA}
+              >
+                <span className="hp-choice-label">
+                  <span className="node-choice-icon" style={{ color: WIRE_COLORS.open }}>
+                    <IconCornerDownRight size={14} />
+                  </span>
+                  <span className="stage-choice-text">Unlock the cellar door</span>
                 </span>
-                <span className="stage-choice-text">Wipe the tape and cover for her</span>
-              </span>
-              <span className="stage-choice-right">
-                <span className="stage-choice-tag">Accomplice</span>
-                <span className="stage-choice-dot" />
-              </span>
-            </button>
+                <span className="stage-choice-right">
+                  <span className="stage-choice-tag">Open door</span>
+                  <span ref={openDotRef} className="stage-choice-dot" />
+                </span>
+              </button>
+
+              <button
+                ref={choiceRunRef}
+                type="button"
+                onClick={() => selectBranch("run")}
+                className={`stage-choice-btn ${!isRouteA ? "is-active" : ""} ${isChoicePlaying && !isRouteA ? "is-playing-choice" : ""}`.trim()}
+                style={{ "--choice-wire-color": WIRE_COLORS.run }}
+                aria-pressed={!isRouteA}
+              >
+                <span className="hp-choice-label">
+                  <span className="node-choice-icon" style={{ color: WIRE_COLORS.run }}>
+                    <IconCornerDownRight size={14} />
+                  </span>
+                  <span className="stage-choice-text">Barricade it and run</span>
+                </span>
+                <span className="stage-choice-right">
+                  <span className="stage-choice-tag">Leave the house</span>
+                  <span ref={runDotRef} className="stage-choice-dot" />
+                </span>
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Branch 1: Route A · Partner Suspended */}
+        {/* Branch 1: Unlock the Cellar (Action chamfered polygon + Angry ember cracks/sparks mood) */}
         <div
           ref={branchACardRef}
-          className={`stage-card ${targetWidthClass} has-sheen ${branchAIlluminated ? "is-active-branch" : "is-dimmed"} ${draggingId === "branchA" ? "is-dragging" : ""}`.trim()}
-          style={{ transform: `translate3d(${positions.branchA.x}px, ${positions.branchA.y}px, 0)` }}
+          className={`scene-node stage-card stage-living-node ${targetWidthClass} has-sheen ${branchAIlluminated ? "is-selected is-active-branch" : "is-dimmed"} ${draggingId === "branchA" ? "is-dragging" : ""}`.trim()}
+          data-node-type="action"
+          data-mood="angry"
+          style={{
+            "--node-kind-color": "var(--kind-action)",
+            "--mood-color": "#F04D4D",
+            "--branch-wire-color": WIRE_COLORS.open,
+            transform: `translate3d(${positions.branchA.x}px, ${positions.branchA.y}px, 0)`,
+          }}
           onMouseMove={handleSheenMove}
-          onClick={() => selectBranch("book")}
+          onClick={() => selectBranch("open")}
           onPointerDown={(e) => handleCardPointerDown("branchA", e)}
           onPointerMove={(e) => handleCardPointerMove("branchA", e)}
           onPointerUp={(e) => handleCardPointerUp("branchA", e)}
           onPointerCancel={(e) => handleCardPointerUp("branchA", e)}
         >
-          <span className="card-sheen" aria-hidden="true" />
-          <span className="stage-in-port" aria-hidden="true" />
-          <div className="stage-card-head">
-            <span className="stage-card-title">Route A · Partner Suspended</span>
-            <span className="stage-card-kind">
-              <span className="kind-dot" style={{ background: "var(--kind-action)" }} />
-              Consequence
-            </span>
+          <div className="scene-node-shell-wrap" aria-hidden="true">
+            <div className="scene-node-shell">
+              <div className="scene-node-surface" />
+              <NodeMoodAtmosphere mood="angry" />
+              <span className="card-sheen" />
+            </div>
           </div>
-          <div className="stage-card-body">
-            <div
-              className={`beat-item beat-action stage-beat-row ${isBranchPlaying && isRouteA && activePlayBeat?.beatIndex === 0 ? "is-playing-beat" : ""}`.trim()}
-            >
-              You seal the cassette inside the IA drop tray.
-            </div>
-            <div
-              className={`beat-item stage-beat-row ${isBranchPlaying && isRouteA && activePlayBeat?.beatIndex === 1 ? "is-playing-beat" : ""}`.trim()}
-            >
-              <div className="beat-speaker-line">
-                <span className="beat-speaker-name">
-                  <span className="speaker-tick" style={{ background: "var(--kind-dialogue)" }} />
-                  Hanna
+          <NodeSilhouetteChrome
+            kind="action"
+            selected={branchAIlluminated}
+            isAngry={true}
+            actionDims={branchADims}
+          />
+          <span className="stage-in-port" aria-hidden="true" />
+
+          <div className="scene-node-content">
+            <div className="node-header stage-card-head">
+              <span className="stage-card-title">Unlock the Cellar</span>
+              <span className="stage-card-meta-group">
+                <span className="node-mood-pill has-mood-color">
+                  <MoodGlyph mood="angry" />
+                  <span>Angry</span>
                 </span>
-                <span className="beat-delivery">stepping back</span>
-              </div>
-              <div>
-                Fine. Don&apos;t call me next time you&apos;re cornered out there.
-              </div>
+                <span className="node-kind-cue">
+                  <span className="node-kind-glyph" style={{ color: "var(--kind-action)" }}>
+                    <NodeKindGlyph kind="action" size={13} />
+                  </span>
+                  <span>Action</span>
+                </span>
+              </span>
             </div>
-            <div
-              className={`beat-ui stage-beat-row ${isBranchPlaying && isRouteA && activePlayBeat?.beatIndex === 2 ? "is-playing-beat" : ""}`.trim()}
-            >
-              <div className="beat-ui-header">
-                <span>Path locked</span>
-                <span className="beat-ui-delivery">· Hanna leaves party · IA Clearance +1</span>
+            <div className="stage-card-body">
+              <div
+                className={`beat-sfx stage-beat-row ${isBranchPlaying && isRouteA && activePlayBeat?.beatIndex === 0 ? "is-playing-beat" : ""}`.trim()}
+              >
+                <span className="beat-sfx-label">SFX</span>
+                <span>Deadbolt clicks back — cold air rushes up the stairs</span>
+              </div>
+              <div
+                className={`beat-item beat-thought stage-beat-row ${isBranchPlaying && isRouteA && activePlayBeat?.beatIndex === 1 ? "is-playing-beat" : ""}`.trim()}
+              >
+                <div className="beat-speaker-line">
+                  <span className="beat-speaker-name">
+                    <span className="speaker-tick" style={{ background: "var(--kind-narration)" }} />
+                    Protagonist
+                  </span>
+                  <span className="beat-delivery">internal</span>
+                </div>
+                <div>The voice stops mid-sentence. Something is standing two steps down.</div>
+              </div>
+              <div
+                className={`beat-ui stage-beat-row ${isBranchPlaying && isRouteA && activePlayBeat?.beatIndex === 2 ? "is-playing-beat" : ""}`.trim()}
+              >
+                <div className="beat-ui-header">
+                  <span>Truth path started</span>
+                  <span className="beat-ui-delivery">· Entity released</span>
+                </div>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Branch 2: Route B · Burned Evidence */}
+        {/* Branch 2: Barricade & Run (Narration book-spine + folded corner + Melancholic falling rain mood) */}
         <div
           ref={branchBCardRef}
-          className={`stage-card ${targetWidthClass} has-sheen ${branchBIlluminated ? "is-active-branch" : "is-dimmed"} ${draggingId === "branchB" ? "is-dragging" : ""}`.trim()}
-          style={{ transform: `translate3d(${positions.branchB.x}px, ${positions.branchB.y}px, 0)` }}
+          className={`scene-node stage-card stage-living-node ${targetWidthClass} has-sheen ${branchBIlluminated ? "is-selected is-active-branch" : "is-dimmed"} ${draggingId === "branchB" ? "is-dragging" : ""}`.trim()}
+          data-node-type="narration"
+          data-mood="melancholic"
+          style={{
+            "--node-kind-color": "var(--kind-narration)",
+            "--mood-color": "#5B8DEF",
+            "--branch-wire-color": WIRE_COLORS.run,
+            transform: `translate3d(${positions.branchB.x}px, ${positions.branchB.y}px, 0)`,
+          }}
           onMouseMove={handleSheenMove}
-          onClick={() => selectBranch("wipe")}
+          onClick={() => selectBranch("run")}
           onPointerDown={(e) => handleCardPointerDown("branchB", e)}
           onPointerMove={(e) => handleCardPointerMove("branchB", e)}
           onPointerUp={(e) => handleCardPointerUp("branchB", e)}
           onPointerCancel={(e) => handleCardPointerUp("branchB", e)}
         >
-          <span className="card-sheen" aria-hidden="true" />
-          <span className="stage-in-port" aria-hidden="true" />
-          <div className="stage-card-head">
-            <span className="stage-card-title">Route B · Burned Evidence</span>
-            <span className="stage-card-kind">
-              <span className="kind-dot" style={{ background: "var(--kind-dialogue)" }} />
-              Consequence
-            </span>
+          <div className="scene-node-shell-wrap" aria-hidden="true">
+            <div className="scene-node-shell">
+              <div className="scene-node-surface" />
+              <NodeMoodAtmosphere mood="melancholic" />
+              <span className="card-sheen" />
+            </div>
           </div>
-          <div className="stage-card-body">
-            <div
-              className={`beat-sfx stage-beat-row ${isBranchPlaying && !isRouteA && activePlayBeat?.beatIndex === 0 ? "is-playing-beat" : ""}`.trim()}
-            >
-              <span className="beat-sfx-label">SFX</span>
-              <span>Bulk eraser hums — magnetic track wiped clean</span>
-            </div>
-            <div
-              className={`beat-item stage-beat-row ${isBranchPlaying && !isRouteA && activePlayBeat?.beatIndex === 1 ? "is-playing-beat" : ""}`.trim()}
-            >
-              <div className="beat-speaker-line">
-                <span className="beat-speaker-name">
-                  <span className="speaker-tick" style={{ background: "var(--kind-dialogue)" }} />
-                  Hanna
+          <NodeSilhouetteChrome kind="narration" selected={branchBIlluminated} isAngry={false} />
+          <span className="stage-in-port" aria-hidden="true" />
+
+          <div className="scene-node-content">
+            <div className="node-header stage-card-head">
+              <span className="stage-card-title">Barricade &amp; Run</span>
+              <span className="stage-card-meta-group">
+                <span className="node-mood-pill has-mood-color">
+                  <MoodGlyph mood="melancholic" />
+                  <span>Melancholic</span>
                 </span>
-                <span className="beat-delivery">exhaling</span>
-              </div>
-              <div>
-                I owe you one. Meet me at the docks before morning shift.
-              </div>
+                <span className="node-kind-cue">
+                  <span className="node-kind-glyph" style={{ color: "var(--kind-narration)" }}>
+                    <NodeKindGlyph kind="narration" size={13} />
+                  </span>
+                  <span>Narration</span>
+                </span>
+              </span>
             </div>
-            <div
-              className={`beat-ui stage-beat-row ${isBranchPlaying && !isRouteA && activePlayBeat?.beatIndex === 2 ? "is-playing-beat" : ""}`.trim()}
-            >
-              <div className="beat-ui-header">
-                <span>Path locked</span>
-                <span className="beat-ui-delivery">· Quest unlocked: Pier 6 · IA Suspicion High</span>
+            <div className="stage-card-body">
+              <div
+                className={`beat-item beat-action stage-beat-row ${isBranchPlaying && !isRouteA && activePlayBeat?.beatIndex === 0 ? "is-playing-beat" : ""}`.trim()}
+              >
+                You wedge a chair under the handle and sprint out into the rain.
+              </div>
+              <div
+                className={`beat-sfx stage-beat-row ${isBranchPlaying && !isRouteA && activePlayBeat?.beatIndex === 1 ? "is-playing-beat" : ""}`.trim()}
+              >
+                <span className="beat-sfx-label">SFX</span>
+                <span>From inside the cellar, three polite knocks answer behind you</span>
+              </div>
+              <div
+                className={`beat-ui stage-beat-row ${isBranchPlaying && !isRouteA && activePlayBeat?.beatIndex === 2 ? "is-playing-beat" : ""}`.trim()}
+              >
+                <div className="beat-ui-header">
+                  <span>Survived Act I</span>
+                  <span className="beat-ui-delivery">· Mystery unresolved</span>
+                </div>
               </div>
             </div>
           </div>
@@ -752,21 +915,21 @@ export default function BackstageStage({ variant = "hero" }) {
         <div className="hp-rpg-choices" role="group" aria-label="Choose consequence route">
           <button
             type="button"
-            onClick={() => selectBranch("book")}
+            onClick={() => selectBranch("open")}
             className={`hp-rpg-choice-pill t-press ${isRouteA ? "is-active" : ""}`.trim()}
             aria-pressed={isRouteA}
           >
             <IconCornerDownRight size={13} />
-            <span>By the Book</span>
+            <span>Open door</span>
           </button>
           <button
             type="button"
-            onClick={() => selectBranch("wipe")}
+            onClick={() => selectBranch("run")}
             className={`hp-rpg-choice-pill t-press ${!isRouteA ? "is-active" : ""}`.trim()}
             aria-pressed={!isRouteA}
           >
             <IconCornerDownRight size={13} />
-            <span>Accomplice</span>
+            <span>Leave the house</span>
           </button>
         </div>
       </div>

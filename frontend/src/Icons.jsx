@@ -27,29 +27,64 @@ export function BrandMark({ size = 24 }) {
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className="brand-glyph"
+      overflow="visible"
       aria-hidden="true"
     >
-      <g transform="rotate(-12 4 11)">
+      {/* Hinged top clapper — anchored accurately at bottom-left hinge via CSS transform-box: fill-box */}
+      <g className="brand-clapper">
         <path
           d="M5.3 6.5 H11.4 L9.6 10.7 H5.3 A1.3 1.3 0 0 1 4 9.4 V7.8 A1.3 1.3 0 0 1 5.3 6.5 Z"
-          fill="var(--accent, #E0B152)"
+          fill="var(--accent, #F0B94B)"
         />
         <path
           d="M13.4 6.5 H19.6 L17.8 10.7 H11.6 Z"
-          fill="var(--accent, #E0B152)"
+          fill="var(--accent, #F0B94B)"
         />
         <path
           d="M21.6 6.5 H26.7 A1.3 1.3 0 0 1 28 7.8 V9.4 A1.3 1.3 0 0 1 26.7 10.7 H19.8 Z"
-          fill="var(--accent, #E0B152)"
+          fill="var(--accent, #F0B94B)"
         />
       </g>
+
+      {/* Luminous golden impact flash along clapper seam + subtle warm slate gloss on hover snap */}
+      <line
+        x1="4.5"
+        y1="11.9"
+        x2="27.5"
+        y2="11.9"
+        stroke="#FFF3C4"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        className="brand-seam-flash"
+      />
+      <rect
+        x="4.8"
+        y="13.8"
+        width="22.4"
+        height="13.4"
+        rx="2.3"
+        fill="#F0B94B"
+        className="brand-slate-gloss"
+      />
+
+      {/* 3 pinpoint golden star-sparks radiating from clapper rim on snap */}
+      <g className="brand-spark brand-spark--1" fill="#FFF3C4">
+        <path d="M10.5 3.6 L11.1 5.1 L12.6 5.7 L11.1 6.3 L10.5 7.8 L9.9 6.3 L8.4 5.7 L9.9 5.1 Z" />
+      </g>
+      <g className="brand-spark brand-spark--2" fill="#F0B94B">
+        <path d="M19.5 2.4 L20.1 4.1 L21.8 4.7 L20.1 5.3 L19.5 7.0 L18.9 5.3 L17.2 4.7 L18.9 4.1 Z" />
+      </g>
+      <g className="brand-spark brand-spark--3" fill="#FFF3C4">
+        <circle cx="27.6" cy="5.8" r="1.25" />
+      </g>
+
       <rect x="4" y="13" width="24" height="15" rx="3" stroke="currentColor" strokeWidth="1.9" />
-      <path d="M9.5 20.5 H14.5" stroke="var(--accent, #E0B152)" strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M14.5 20.5 C17.5 20.5 18 17 22.5 17" stroke="var(--accent, #E0B152)" strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M14.5 20.5 C17.5 20.5 18 24 22.5 24" stroke="var(--accent, #E0B152)" strokeWidth="1.8" strokeLinecap="round" />
-      <circle cx="9.5" cy="20.5" r="1.5" fill="var(--accent, #E0B152)" />
-      <circle cx="22.5" cy="17" r="1.5" fill="var(--accent, #E0B152)" />
-      <circle cx="22.5" cy="24" r="1.5" fill="var(--accent, #E0B152)" />
+      <path d="M9.5 20.5 H14.5" stroke="var(--accent, #F0B94B)" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M14.5 20.5 C17.5 20.5 18 17 22.5 17" stroke="var(--accent, #F0B94B)" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M14.5 20.5 C17.5 20.5 18 24 22.5 24" stroke="var(--accent, #F0B94B)" strokeWidth="1.8" strokeLinecap="round" />
+      <circle cx="9.5" cy="20.5" r="1.5" fill="var(--accent, #F0B94B)" />
+      <circle cx="22.5" cy="17" r="1.5" fill="var(--accent, #F0B94B)" />
+      <circle cx="22.5" cy="24" r="1.5" fill="var(--accent, #F0B94B)" />
     </svg>
   );
 }
@@ -393,6 +428,15 @@ export function IconFileText({ size = 16 }) {
       <polyline points="14 2 14 8 20 8" />
       <line x1="9" y1="13" x2="15" y2="13" />
       <line x1="9" y1="17" x2="13" y2="17" />
+    </IconBase>
+  );
+}
+
+export function IconCopy({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
     </IconBase>
   );
 }

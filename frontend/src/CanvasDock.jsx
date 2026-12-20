@@ -9,7 +9,13 @@ export default function CanvasDock({ nodeCount = 0, edgeCount = 0, isSpacePannin
 
   return (
     <Panel position="bottom-left">
-      <div className="canvas-dock" role="toolbar" aria-label="Canvas viewport controls">
+      <div
+        className="canvas-dock nodrag nopan"
+        role="toolbar"
+        aria-label="Canvas viewport controls"
+        onPointerDown={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
         <button
           type="button"
           className="dock-btn dock-btn-icon t-press t-press--icon"
