@@ -1,4 +1,87 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+
+export const INTRO_SESSION_KEY = "sceneplot_intro_seen";
+
+export function prefersReducedMotion() {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+export function shouldPlayIntro() {
+  if (typeof window === "undefined") return false;
+  if (prefersReducedMotion()) return false;
+  try {
+    return window.sessionStorage.getItem(INTRO_SESSION_KEY) !== "true";
+  } catch {
+    return false;
+  }
+}
+
+export function markIntroSeen() {
+  try {
+    window.sessionStorage.setItem(INTRO_SESSION_KEY, "true");
+  } catch {
+    // Ignore storage restriction errors in private browsing modes
+  }
+}
+
+/**
+ * Circular View-Transition theme wipe radiating from the clicked element's center (x, y).
+ * Safely falls back to instant switch when View Transitions API is unavailable or reduced motion is enabled.
+ */
+export function runThemeCircularWipe(sourceEventOrEl, commitThemeChange) {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    commitThemeChange();
+    return;
+  }
+
+  let x = window.innerWidth / 2;
+  let y = window.innerHeight / 2;
+
+  const targetEl =
+    sourceEventOrEl?.currentTarget?.getBoundingClientRect
+      ? sourceEventOrEl.currentTarget
+      : sourceEventOrEl?.getBoundingClientRect
+        ? sourceEventOrEl
+        : null;
+
+  if (targetEl) {
+    const rect = targetEl.getBoundingClientRect();
+    x = rect.left + rect.width / 2;
+    y = rect.top + rect.height / 2;
+  } else if (typeof sourceEventOrEl?.clientX === "number") {
+    x = sourceEventOrEl.clientX;
+    y = sourceEventOrEl.clientY;
+  }
+
+  const root = document.documentElement;
+  root.style.setProperty("--wipe-x", `${Math.round(x)}px`);
+  root.style.setProperty("--wipe-y", `${Math.round(y)}px`);
+
+  if (prefersReducedMotion() || typeof document.startViewTransition !== "function") {
+    commitThemeChange();
+    return;
+  }
+
+  root.classList.add("theme-wiping");
+  let transition;
+  try {
+    transition = document.startViewTransition(() => {
+      flushSync(() => {
+        commitThemeChange();
+      });
+    });
+  } catch {
+    root.classList.remove("theme-wiping");
+    commitThemeChange();
+    return;
+  }
+
+  transition.finished.finally(() => {
+    root.classList.remove("theme-wiping");
+  });
+}
 
 export function readCssMs(varName, fallback) {
   if (typeof window === "undefined") return fallback;

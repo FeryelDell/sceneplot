@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { THEMES } from "./themes";
-import { IconCheck, IconChevronDown, IconChevronUp } from "./Icons";
+import { BrandMark, IconCheck, IconChevronDown, IconChevronUp } from "./Icons";
 import { IconSwap } from "./MotionPrimitives";
 import { useAnimatedPresence } from "./motionUtils";
 
@@ -8,6 +8,8 @@ export default function ThemePicker({ theme, onChange }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
   const current = THEMES.find((t) => t.id === theme) || THEMES[0];
+  const originalTheme = THEMES.find((t) => t.isOriginal) || THEMES[0];
+  const optionalThemes = THEMES.filter((t) => t.id !== originalTheme.id);
   const { mounted, stateClass } = useAnimatedPresence(open, "--dropdown-close-dur", 150);
 
   // Close popover when clicking outside or pressing Escape
@@ -30,6 +32,8 @@ export default function ThemePicker({ theme, onChange }) {
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [open]);
+
+  const isOriginalActive = originalTheme.id === current.id;
 
   return (
     <div ref={containerRef} className="theme-picker-root">
@@ -62,22 +66,70 @@ export default function ThemePicker({ theme, onChange }) {
           role="menu"
           aria-label="Theme"
         >
-          <div className="theme-popover-title">Studio theme</div>
+          {/* Featured Original Sceneplot Identity */}
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={isOriginalActive}
+            onClick={(e) => {
+              onChange(originalTheme.id, e);
+              setOpen(false);
+            }}
+            className={`theme-card theme-card-original t-press ${isOriginalActive ? "active" : ""}`.trim()}
+          >
+            <div
+              className="theme-preview theme-preview-original"
+              style={{ background: originalTheme.swatches[0] }}
+            >
+              <span
+                className="preview-node"
+                style={{ borderLeftColor: originalTheme.swatches[1] }}
+              />
+              <span className="preview-wire" style={{ background: originalTheme.swatches[2] }} />
+              <span
+                className="preview-node"
+                style={{ borderLeftColor: originalTheme.swatches[3] }}
+              />
+            </div>
+
+            <div className="theme-card-info">
+              <div className="theme-card-name">
+                <span className="theme-original-title">
+                  <BrandMark size={15} />
+                  <span>{originalTheme.name}</span>
+                  <span className="theme-original-badge">Original</span>
+                </span>
+                {isOriginalActive && (
+                  <span style={{ color: "var(--accent)", display: "inline-flex" }}>
+                    <IconCheck size={14} />
+                  </span>
+                )}
+              </div>
+              <span className="theme-card-tagline">
+                Default brand look · {originalTheme.tagline}
+              </span>
+            </div>
+          </button>
+
+          {/* Divider for 4 Optional Themes */}
+          <div className="theme-popover-divider">
+            <span>Optional themes</span>
+          </div>
+
           <div className="theme-grid">
-            {THEMES.map((t, idx) => {
+            {optionalThemes.map((t) => {
               const isActive = t.id === current.id;
-              const isFeatured = idx === 0;
               return (
                 <button
                   key={t.id}
                   type="button"
                   role="menuitemradio"
                   aria-checked={isActive}
-                  onClick={() => {
-                    onChange(t.id);
+                  onClick={(e) => {
+                    onChange(t.id, e);
                     setOpen(false);
                   }}
-                  className={`theme-card t-press ${isActive ? "active" : ""} ${isFeatured ? "is-featured" : ""}`.trim()}
+                  className={`theme-card t-press ${isActive ? "active" : ""}`.trim()}
                 >
                   <div
                     className="theme-preview"
@@ -101,7 +153,7 @@ export default function ThemePicker({ theme, onChange }) {
                       <span>{t.name}</span>
                       {isActive && (
                         <span style={{ color: "var(--accent)", display: "inline-flex" }}>
-                          <IconCheck />
+                          <IconCheck size={14} />
                         </span>
                       )}
                     </div>

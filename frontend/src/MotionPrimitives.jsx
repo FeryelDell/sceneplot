@@ -610,7 +610,8 @@ export function ShimmerHandoff({ loading, skeleton, children, className = "" }) 
 }
 
 /**
- * 6a. SquashToggle — Tactile squash-and-stretch pill toggle (thumb widens mid-slide then snaps round).
+ * 6a. SquashToggle — Butter-smooth spring pill toggle anchored strictly on left: 3px
+ * using a single continuous GPU-composited transform transition.
  */
 export function SquashToggle({
   checked,
@@ -620,11 +621,8 @@ export function SquashToggle({
   className = "",
   disabled = false,
 }) {
-  const [hasInteracted, setHasInteracted] = useState(false);
-
   function handleClick() {
     if (disabled) return;
-    if (!hasInteracted) setHasInteracted(true);
     onChange(!checked);
   }
 
@@ -637,7 +635,7 @@ export function SquashToggle({
       disabled={disabled}
       data-on={checked ? "true" : "false"}
       onClick={handleClick}
-      className={`t-squash-control ${hasInteracted ? "is-init" : ""} ${checked ? "is-on" : ""} ${className}`.trim()}
+      className={`t-squash-control ${checked ? "is-on" : ""} ${className}`.trim()}
     >
       {label && <span className="t-squash-label">{label}</span>}
       <span className="t-squash-track" aria-hidden="true">
