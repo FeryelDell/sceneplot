@@ -1,20 +1,20 @@
-const START_X = 60;
-const START_Y = 80;
-const COL_GAP = 390; // Horizontal distance between story depths
-const ROW_GAP = 54;  // Vertical breathing room between sibling branches
+const START_X = 80;
+const START_Y = 40;
+const COL_GAP = 440; // Horizontal distance between story depths
+const ROW_GAP = 84;  // Generous vertical breathing room between sibling branches
 
 function estimateNodeHeight(node) {
-  let height = 108;
+  let height = 120;
   const beatCount = Array.isArray(node.data?.beats) ? Math.min(node.data.beats.length, 3) : 1;
-  height += Math.max(1, beatCount) * 56;
-  if (Array.isArray(node.data?.beats) && node.data.beats.length > 3) height += 28;
-  if (node.data?.image) height += 126;
-  if (node.data?.location || node.data?.audioCue) height += 30;
-  if (node.data?.tags?.length > 0) height += 28;
-  if (node.data?.notes) height += 36;
+  height += Math.max(1, beatCount) * 72;
+  if (Array.isArray(node.data?.beats) && node.data.beats.length > 3) height += 32;
+  if (node.data?.image) height += 132;
+  if (node.data?.location || node.data?.audioCue) height += 34;
+  if (node.data?.tags?.length > 0) height += 32;
+  if (node.data?.notes) height += 42;
   const choiceCount = node.data?.choices?.length || 0;
-  if (choiceCount > 0) height += choiceCount * 34 + 14;
-  return height;
+  if (choiceCount > 0) height += choiceCount * 42 + 18;
+  return Math.max(280, height);
 }
 
 export function autoLayoutHorizontal(nodes, edges) {

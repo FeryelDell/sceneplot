@@ -32,42 +32,42 @@ const BEAT_EXPLORER_TABS = [
 
 const BEAT_SAMPLES = {
   dialogue: {
-    sceneTitle: "Case #04 · Apartment 3B",
+    sceneTitle: "Evidence Room · 01:40",
     kindLabel: "Dialogue",
     kindColor: "var(--kind-dialogue)",
     caption: "Speaker color bar, delivery note, and synced Cast Manager portrait.",
   },
   thought: {
-    sceneTitle: "Thread Match · Two Hands",
+    sceneTitle: "Evidence Room · 01:40",
     kindLabel: "Thought",
     kindColor: "var(--kind-narration)",
     caption: "Internal character reasoning styled apart from spoken lines.",
   },
   action: {
-    sceneTitle: "Case #04 · Apartment 3B",
+    sceneTitle: "Route A · Partner Suspended",
     kindLabel: "Action",
     kindColor: "var(--kind-action)",
-    caption: "Scene descriptions, clues, and camera blocking right beside the dialogue.",
+    caption: "Stage actions and narrative consequences right beside the dialogue.",
   },
   sfx: {
-    sceneTitle: "Thread Match · Two Hands",
+    sceneTitle: "Route B · Burned Evidence",
     kindLabel: "SFX",
     kindColor: "var(--kind-action)",
     caption: "Monospace audio cues ready for sound implementation.",
   },
   ui: {
-    sceneTitle: "Voicemail · 02:14 AM",
+    sceneTitle: "Route B · Burned Evidence",
     kindLabel: "UI",
     kindColor: "var(--accent)",
-    caption: "Case board threads, evidence tags, and HUD notifications inline.",
+    caption: "Locked routes, companion status changes, and quest triggers inline.",
   },
 };
 
 const FILTER_DEMO_SCENES = [
-  { id: "s1", title: "Case #04 · Apartment 3B", kind: "Investigation", color: "var(--kind-narration)", meta: "Act I · 2 choices" },
-  { id: "s2", title: "Thread Match · Two Hands", kind: "Deduction", color: "var(--kind-action)", meta: "Thread branch" },
-  { id: "s3", title: "Voicemail · 02:14 AM", kind: "Dialogue", color: "var(--kind-dialogue)", meta: "Audio branch" },
-  { id: "s4", title: "Central Station · Platform 4", kind: "Investigation", color: "var(--accent)", meta: "Act I · Lead" },
+  { id: "s1", title: "Evidence Room · 01:40", kind: "Crossroads", color: "var(--kind-narration)", meta: "Act II · 2 choices" },
+  { id: "s2", title: "Route A · Partner Suspended", kind: "Consequence", color: "var(--kind-action)", meta: "By the Book" },
+  { id: "s3", title: "Route B · Burned Evidence", kind: "Consequence", color: "var(--kind-dialogue)", meta: "Accomplice" },
+  { id: "s4", title: "Pier 6 · Morning Shift", kind: "Quest", color: "var(--accent)", meta: "Route B · Follow-up" },
 ];
 
 const STUDIO_SHORTCUTS = [
@@ -89,7 +89,7 @@ const ARCHITECTURE_PILLARS = [
     id: "cast",
     icon: "users",
     title: "Cast roster & speaker color bars",
-    desc: "Store each character's name, portrait, and accent color once so every dialogue beat stays consistent.",
+    desc: "Store each character's name, portrait, and accent color once so every dialogue line stays consistent.",
     meta: "Shared project cast",
   },
   {
@@ -266,9 +266,9 @@ function MultiBeatExplorerPanel() {
     <article className="hp-bento-card has-sheen" onMouseMove={handleSheenMove}>
       <span className="card-sheen" aria-hidden="true" />
       <div className="hp-bento-head">
-        <h3 className="hp-bento-title">Multi-beat script cards</h3>
+        <h3 className="hp-bento-title">Multi-line scene cards</h3>
         <p className="hp-bento-desc">
-          Switch beat formats inside one scene card without splitting your script into tiny nodes.
+          Switch line formats inside one scene card without splitting your script into tiny nodes.
         </p>
       </div>
 
@@ -276,7 +276,7 @@ function MultiBeatExplorerPanel() {
         options={BEAT_EXPLORER_TABS}
         value={beatType}
         onChange={setBeatType}
-        ariaLabel="Script beat type"
+        ariaLabel="Script line type"
         fullWidth
         size="sm"
       />
@@ -296,13 +296,13 @@ function MultiBeatExplorerPanel() {
               <div className="beat-speaker-line">
                 <span className="beat-speaker-name">
                   <span className="speaker-tick" style={{ background: "var(--kind-dialogue)" }} />
-                  Detective
+                  Hanna
                 </span>
-                <span className="beat-delivery">examining the table</span>
+                <span className="beat-delivery">quietly</span>
               </div>
               <div>
-                Same apartment, two completely different routines. Whoever packed this bag
-                didn&apos;t write the warning.
+                If you log that recording, they pin the whole cover-up on me. Give me ten minutes
+                to wipe it.
               </div>
             </div>
           )}
@@ -312,38 +312,37 @@ function MultiBeatExplorerPanel() {
               <div className="beat-speaker-line">
                 <span className="beat-speaker-name">
                   <span className="speaker-tick" style={{ background: "var(--kind-narration)" }} />
-                  Detective
+                  Internal
                 </span>
-                <span className="beat-delivery">internal</span>
+                <span className="beat-delivery">at the vault</span>
               </div>
               <div>
-                One hand lists bus times. The other only writes warnings — she dissociated before
-                she left.
+                Internal Affairs audits the vault at dawn. Wipe the tape and we&apos;re both on
+                the hook; lock it in and Hanna walks.
               </div>
             </div>
           )}
 
           {beatType === "action" && (
             <div className="beat-item beat-action hp-beat-swap-in">
-              Missing three days. No forced entry — just two notebooks in different handwriting on
-              the kitchen table.
+              You seal the cassette inside the IA drop tray.
             </div>
           )}
 
           {beatType === "sfx" && (
             <div className="beat-sfx hp-beat-swap-in">
               <span className="beat-sfx-label">SFX</span>
-              <span>Pages flip — ink pressure shifts mid-entry</span>
+              <span>Bulk eraser hums — magnetic track wiped clean</span>
             </div>
           )}
 
           {beatType === "ui" && (
             <div className="beat-ui hp-beat-swap-in">
               <div className="beat-ui-header">
-                <span>Clue added</span>
-                <span className="beat-ui-delivery">· Central Station, Platform 4</span>
+                <span>Path locked</span>
+                <span className="beat-ui-delivery">· Quest unlocked: Pier 6</span>
               </div>
-              <div>Thread linked · Split Timeline</div>
+              <div>Path locked · Quest unlocked: Pier 6 · IA Suspicion High</div>
             </div>
           )}
         </div>
@@ -355,8 +354,8 @@ function MultiBeatExplorerPanel() {
 }
 
 function HorizontalTimelinePanel({ revealed }) {
-  const [route, setRoute] = useState("thread");
-  const isThread = route === "thread";
+  const [route, setRoute] = useState("book");
+  const isRouteA = route === "book";
 
   return (
     <article className="hp-bento-card has-sheen" onMouseMove={handleSheenMove}>
@@ -365,25 +364,25 @@ function HorizontalTimelinePanel({ revealed }) {
         <div>
           <h3 className="hp-bento-title">Branch consequence timeline</h3>
           <p className="hp-bento-desc">
-            Every player choice gets its own exit port wired directly to the next scene card.
+            Every player choice gets its own exit port wired directly to a mutually exclusive outcome.
           </p>
         </div>
-        <div className="hp-route-pills" role="group" aria-label="Trace investigation route">
+        <div className="hp-route-pills" role="group" aria-label="Trace consequence route">
           <button
             type="button"
-            onClick={() => setRoute("thread")}
-            className={`hp-mini-pill t-press ${isThread ? "is-active" : ""}`.trim()}
-            aria-pressed={isThread}
+            onClick={() => setRoute("book")}
+            className={`hp-mini-pill t-press ${isRouteA ? "is-active" : ""}`.trim()}
+            aria-pressed={isRouteA}
           >
-            Thread
+            By the Book
           </button>
           <button
             type="button"
-            onClick={() => setRoute("audio")}
-            className={`hp-mini-pill t-press ${!isThread ? "is-active" : ""}`.trim()}
-            aria-pressed={!isThread}
+            onClick={() => setRoute("wipe")}
+            className={`hp-mini-pill t-press ${!isRouteA ? "is-active" : ""}`.trim()}
+            aria-pressed={!isRouteA}
           >
-            Audio
+            Accomplice
           </button>
         </div>
       </div>
@@ -393,32 +392,32 @@ function HorizontalTimelinePanel({ revealed }) {
         <div className="hp-tl-col">
           <div className="hp-tl-node is-source">
             <div className="hp-tl-node-head">
-              <span>Case #04 · Apt 3B</span>
-              <span className="hp-tl-tag">Act I</span>
+              <span>Evidence Room · 01:40</span>
+              <span className="hp-tl-tag">Act II</span>
             </div>
             <div className="hp-tl-rail-row">
               <span className="hp-tl-rail" style={{ background: "var(--kind-narration)" }} />
-              <span className="hp-tl-text">Two notebooks on table</span>
+              <span className="hp-tl-text">IA audits vault at dawn</span>
             </div>
             <div className="hp-tl-rail-row">
               <span className="hp-tl-rail" style={{ background: "var(--kind-dialogue)" }} />
-              <span className="hp-tl-text">Detective · examining</span>
+              <span className="hp-tl-text">Hanna · quietly</span>
             </div>
             <div className="hp-tl-ports">
               <button
                 type="button"
-                onClick={() => setRoute("thread")}
-                className={`hp-tl-port ${isThread ? "is-active" : ""}`.trim()}
+                onClick={() => setRoute("book")}
+                className={`hp-tl-port ${isRouteA ? "is-active" : ""}`.trim()}
               >
-                <span>Thread port</span>
+                <span>Lock the tape</span>
                 <span className="hp-tl-dot" />
               </button>
               <button
                 type="button"
-                onClick={() => setRoute("audio")}
-                className={`hp-tl-port ${!isThread ? "is-active" : ""}`.trim()}
+                onClick={() => setRoute("wipe")}
+                className={`hp-tl-port ${!isRouteA ? "is-active" : ""}`.trim()}
               >
-                <span>Audio port</span>
+                <span>Wipe the tape</span>
                 <span className="hp-tl-dot" />
               </button>
             </div>
@@ -429,11 +428,11 @@ function HorizontalTimelinePanel({ revealed }) {
         <svg className="hp-tl-wires" viewBox="0 0 92 172" fill="none" aria-hidden="true">
           <path
             d="M 2 118 C 44 118, 48 42, 90 42"
-            className={`hp-tl-wire-path ${isThread ? "is-active" : "is-muted"}`}
+            className={`hp-tl-wire-path ${isRouteA ? "is-active" : "is-muted"}`}
           />
           <path
             d="M 2 146 C 44 146, 48 130, 90 130"
-            className={`hp-tl-wire-path ${!isThread ? "is-active" : "is-muted"}`}
+            className={`hp-tl-wire-path ${!isRouteA ? "is-active" : "is-muted"}`}
           />
         </svg>
 
@@ -441,26 +440,26 @@ function HorizontalTimelinePanel({ revealed }) {
         <div className="hp-tl-col hp-tl-outcomes">
           <button
             type="button"
-            onClick={() => setRoute("thread")}
-            className={`hp-tl-node hp-tl-outcome ${isThread ? "is-active" : "is-muted"}`.trim()}
+            onClick={() => setRoute("book")}
+            className={`hp-tl-node hp-tl-outcome ${isRouteA ? "is-active" : "is-muted"}`.trim()}
           >
             <div className="hp-tl-node-head">
-              <span>Thread Match</span>
-              <span className="kind-dot" style={{ background: "var(--kind-narration)" }} />
+              <span>Route A · Suspended</span>
+              <span className="kind-dot" style={{ background: "var(--kind-action)" }} />
             </div>
-            <div className="hp-tl-outcome-meta">Thread linked · Split Timeline</div>
+            <div className="hp-tl-outcome-meta">Hanna leaves · IA Clearance +1</div>
           </button>
 
           <button
             type="button"
-            onClick={() => setRoute("audio")}
-            className={`hp-tl-node hp-tl-outcome ${!isThread ? "is-active" : "is-muted"}`.trim()}
+            onClick={() => setRoute("wipe")}
+            className={`hp-tl-node hp-tl-outcome ${!isRouteA ? "is-active" : "is-muted"}`.trim()}
           >
             <div className="hp-tl-node-head">
-              <span>Voicemail · 02:14</span>
+              <span>Route B · Burned Tape</span>
               <span className="kind-dot" style={{ background: "var(--kind-dialogue)" }} />
             </div>
-            <div className="hp-tl-outcome-meta">Central Station, Platform 4</div>
+            <div className="hp-tl-outcome-meta">Quest: Pier 6 · Suspicion High</div>
           </button>
         </div>
       </div>
@@ -775,7 +774,7 @@ function InstrumentPlayground() {
           <ExpandableSearch
             value={filterQuery}
             onChange={setFilterQuery}
-            placeholder="Try 'voicemail' or 'thread'"
+            placeholder="Try 'evidence' or 'pier 6'"
             ariaLabel="Filter demo scenes"
             matchCount={filterQuery.trim() ? matchedScenes.length : null}
             expandedWidth={204}
@@ -853,6 +852,13 @@ function PillarIcon({ kind }) {
   return <IconPlay size={15} />;
 }
 
+const NAV_ITEMS = [
+  { id: "demo", label: "Demo" },
+  { id: "scene", label: "Scene" },
+  { id: "themes", label: "Themes" },
+  { id: "controls", label: "Controls" },
+];
+
 export default function HomePage({
   theme,
   onThemeChange,
@@ -861,76 +867,172 @@ export default function HomePage({
   onReplayIntro,
   heroSettled = true,
 }) {
+  const shellRef = useRef(null);
+  const footerRef = useRef(null);
   const [sceneRef, sceneRevealed] = useScrollReveal(0.12);
   const [themesRef, themesRevealed] = useScrollReveal(0.1);
   const [craftRef, craftRevealed] = useScrollReveal(0.1);
   const [archRef, archRevealed] = useScrollReveal(0.1);
   const [closerRef, closerRevealed] = useScrollReveal(0.15);
 
-  function handleScrollTop(e) {
-    e.preventDefault();
+  const [headerScrolled, setHeaderScrolled] = useState(false);
+  const [activeNavId, setActiveNavId] = useState("demo");
+  const [replayKick, setReplayKick] = useState(0);
+
+  useEffect(() => {
+    function onScroll() {
+      const y = window.scrollY;
+      setHeaderScrolled(y > 48);
+
+      // Track active section based on scroll position
+      let current = "demo";
+      const offset = y + 180;
+      for (const item of NAV_ITEMS) {
+        const el = document.getElementById(item.id);
+        if (el && el.offsetTop <= offset) {
+          current = item.id;
+        }
+      }
+      setActiveNavId(current);
+    }
+
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Scroll-driven parallax & frosted expand reveal (--footer-progress: 0 -> 1)
+  useEffect(() => {
+    const shell = shellRef.current;
+    const footer = footerRef.current;
+    if (!shell || !footer) return;
+
+    if (prefersReducedMotion()) {
+      shell.style.setProperty("--footer-progress", "1");
+      return;
+    }
+
+    let rafId = null;
+
+    function updateProgress() {
+      rafId = null;
+      const rect = footer.getBoundingClientRect();
+      const vh = window.innerHeight || 1;
+      const span = Math.max(1, rect.height);
+      const raw = (vh - rect.top) / span;
+      const clamped = Math.max(0, Math.min(1, raw));
+      const eased = 1 - Math.pow(1 - clamped, 2.2);
+      shell.style.setProperty("--footer-progress", eased.toFixed(4));
+    }
+
+    function onScrollOrResize() {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(updateProgress);
+    }
+
+    updateProgress();
+    window.addEventListener("scroll", onScrollOrResize, { passive: true });
+    window.addEventListener("resize", onScrollOrResize, { passive: true });
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScrollOrResize);
+      window.removeEventListener("resize", onScrollOrResize);
+    };
+  }, []);
+
+  function scrollToTop() {
     window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }
 
+  function handleScrollTop(e) {
+    e.preventDefault();
+    scrollToTop();
+  }
+
+  function handleNavClick(e, sectionId) {
+    e.preventDefault();
+    if (sectionId === activeNavId && window.scrollY > 48) {
+      scrollToTop();
+      return;
+    }
+    const target = document.getElementById(sectionId);
+    if (target) {
+      target.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    }
+  }
+
   return (
-    <div id="top" className="hp-shell">
+    <div id="top" ref={shellRef} className="hp-shell">
       <NightSkyBackdrop />
 
-      {/* Sticky Minimal Header */}
-      <header className="hp-header">
-        <div className="hp-header-inner">
-          <a href="#top" onClick={handleScrollTop} className="brand-lockup hp-brand-link">
-            <BrandMark size={24} />
-            <span className="brand-wordmark">Sceneplot</span>
-          </a>
+      {/* Sticky Header -> Morphs into Centered Floating Obsidian Pill past 48px */}
+      <header className={`hp-header-wrap ${headerScrolled ? "is-scrolled" : ""}`.trim()}>
+        <div className="hp-header">
+          <div className="hp-header-inner">
+            <a href="#top" onClick={handleScrollTop} className="brand-lockup hp-brand-link">
+              <BrandMark size={24} />
+              <span className="brand-wordmark">Sceneplot</span>
+            </a>
 
-          <nav className="hp-nav" aria-label="Homepage sections">
-            <a href="#demo" className="hp-nav-link">
-              Demo
-            </a>
-            <a href="#scene" className="hp-nav-link">
-              Scene
-            </a>
-            <a href="#themes" className="hp-nav-link">
-              Themes
-            </a>
-            <a href="#craft" className="hp-nav-link">
-              Controls
-            </a>
-          </nav>
+            <nav className="hp-nav" aria-label="Homepage sections">
+              {NAV_ITEMS.map((item) => {
+                const isActive = activeNavId === item.id;
+                return (
+                  <a
+                    key={item.id}
+                    href={`#${item.id}`}
+                    onClick={(e) => handleNavClick(e, item.id)}
+                    className={`hp-nav-link ${isActive ? "is-active" : ""}`.trim()}
+                    aria-current={isActive ? "true" : undefined}
+                  >
+                    {item.label}
+                  </a>
+                );
+              })}
+            </nav>
 
-          <div className="hp-header-actions">
-            <ThemePicker theme={theme} onChange={onThemeChange} />
-            <button
-              type="button"
-              onClick={onReplayIntro}
-              className="btn-icon btn-ghost t-press hp-replay-icon-btn"
-              title="Replay intro"
-              aria-label="Replay intro"
-            >
-              <IconRotateCcw size={15} />
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenAuth("login")}
-              className="btn-secondary btn-sm t-press"
-            >
-              Sign in
-            </button>
+            <div className="hp-header-actions">
+              <ThemePicker theme={theme} onChange={onThemeChange} />
+              <button
+                type="button"
+                onClick={() => {
+                  setReplayKick((n) => n + 1);
+                  onReplayIntro();
+                }}
+                className="btn-icon btn-ghost t-press hp-replay-icon-btn"
+                title="Replay intro"
+                aria-label="Replay intro"
+              >
+                <span
+                  key={replayKick}
+                  className={`tool-rail-icon ${replayKick > 0 ? "is-kick-undo" : ""}`.trim()}
+                  aria-hidden="true"
+                >
+                  <IconRotateCcw size={15} />
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenAuth("login")}
+                className="btn-secondary btn-sm t-press"
+              >
+                Sign in
+              </button>
+            </div>
           </div>
         </div>
       </header>
 
       {/* Main Content — Hero Blur-to-Sharp Settle overlapping the rising preloader curtain */}
       <main className={`hp-hero-viewport ${heroSettled ? "is-settled" : "is-pre-settle"}`}>
-        {/* Section 1: Hero + Wide Interactive Case #04 Stage */}
+        {/* Section 1: Hero + Wide Interactive Evidence Room Stage */}
         <section id="demo" className="hp-hero-section">
           <div className="hp-hero-copy">
             <h1 className="hp-hero-title hp-stagger hp-stagger-1">
               Write branching game dialogue.
             </h1>
             <p className="hp-hero-subtitle hp-stagger hp-stagger-2">
-              A visual node editor for RPG scripts, character beats, and player choices — built for
+              A visual node editor for RPG scripts, character lines, and player choices — built for
               RPG Maker projects, indie games, and 3D narratives.
             </p>
             <div className="hp-hero-cta hp-stagger hp-stagger-3">
@@ -1013,7 +1115,7 @@ export default function HomePage({
 
         {/* Section 4: Try the editor controls */}
         <section
-          id="craft"
+          id="controls"
           ref={craftRef}
           className={`hp-section ${craftRevealed ? "is-revealed" : ""}`.trim()}
         >
@@ -1100,32 +1202,101 @@ export default function HomePage({
         </section>
       </main>
 
-      {/* Minimal Footer */}
-      <footer className="hp-footer">
-        <div className="hp-footer-inner">
-          <div className="hp-footer-brand">
-            <BrandMark size={18} />
-            <span className="hp-footer-name">Sceneplot</span>
-            <span className="hp-footer-sep" aria-hidden="true">·</span>
-            <span className="hp-footer-meta">Visual RPG dialogue editor</span>
-          </div>
+      {/* Full-Width Frosted Yellow Footer with Scroll-Driven Parallax Reveal */}
+      <footer ref={footerRef} className="hp-yellow-footer">
+        <div className="hp-yellow-footer-surface">
+          <div className="hp-yellow-footer-inner">
+            {/* Top Horizontal Row */}
+            <div className="hp-yf-top">
+              <div className="hp-yf-col hp-yf-col--brand" style={{ "--col-step": 0 }}>
+                <a href="#top" onClick={handleScrollTop} className="hp-yf-brand">
+                  <span className="hp-yf-brand-mark" aria-hidden="true">
+                    <BrandMark size={24} />
+                  </span>
+                  <span className="hp-yf-wordmark">Sceneplot</span>
+                </a>
+                <p className="hp-yf-tagline">
+                  Branching dialogue editor for RPGs and indie games.
+                </p>
+              </div>
 
-          <div className="hp-footer-actions">
-            <button
-              type="button"
-              onClick={onReplayIntro}
-              className="btn-ghost btn-sm hp-footer-replay t-press"
-            >
-              <IconRotateCcw size={14} />
-              <span>Replay intro</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenAuth("login")}
-              className="btn-ghost btn-sm t-press"
-            >
-              Sign in
-            </button>
+              <div className="hp-yf-link-groups">
+                <div className="hp-yf-col" style={{ "--col-step": 1 }}>
+                  <span className="hp-yf-col-title">Studio</span>
+                  <div className="hp-yf-links">
+                    <button
+                      type="button"
+                      onClick={onLaunchGuest}
+                      className="hp-yf-link-btn"
+                    >
+                      Guest sandbox
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenAuth("login")}
+                      className="hp-yf-link-btn"
+                    >
+                      Sign in
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onReplayIntro}
+                      className="hp-yf-link-btn"
+                    >
+                      Replay intro
+                    </button>
+                    <button
+                      type="button"
+                      onClick={scrollToTop}
+                      className="hp-yf-link-btn"
+                    >
+                      Back to top ↑
+                    </button>
+                  </div>
+                </div>
+
+                <div className="hp-yf-col" style={{ "--col-step": 2 }}>
+                  <span className="hp-yf-col-title">Project</span>
+                  <div className="hp-yf-links">
+                    <a
+                      href="https://github.com/FeryelDell"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="hp-yf-link"
+                    >
+                      GitHub
+                    </a>
+                    <a
+                      href="https://github.com/FeryelDell/Portfolio"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="hp-yf-link"
+                    >
+                      Portfolio
+                    </a>
+                    <a
+                      href="#controls"
+                      onClick={(e) => handleNavClick(e, "controls")}
+                      className="hp-yf-link"
+                    >
+                      Keyboard shortcuts
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Full-Width Hairline Bar */}
+            <div className="hp-yf-bottom" style={{ "--col-step": 3 }}>
+              <span>© 2026 Sceneplot · Built by Feryel. All rights reserved.</span>
+              <button
+                type="button"
+                onClick={scrollToTop}
+                className="hp-yf-link-btn hp-yf-bottom-top"
+              >
+                Back to top ↑
+              </button>
+            </div>
           </div>
         </div>
       </footer>

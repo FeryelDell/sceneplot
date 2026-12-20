@@ -64,14 +64,14 @@ export default function LandingIntro({ active, runId = 0, onSettleStart, onCompl
       return () => clearTimeout(immediateTimer);
     }
 
-    // Drive the #F0B94B progress hairline smoothly over 0.0s -> 1.1s
+    // Drive the #F0B94B progress hairline smoothly over 0.0s -> 0.96s
     let rafId = null;
     const startTime = performance.now();
-    const fillDuration = 1080;
+    const fillDuration = 960;
 
     function tick(now) {
       const linear = Math.min(1, (now - startTime) / fillDuration);
-      const eased = 1 - Math.pow(1 - linear, 2.35);
+      const eased = 1 - Math.pow(1 - linear, 2.5);
       if (progressBarRef.current) {
         progressBarRef.current.style.transform = `scaleX(${eased.toFixed(4)})`;
       }
@@ -86,22 +86,22 @@ export default function LandingIntro({ active, runId = 0, onSettleStart, onCompl
 
     const tHold = setTimeout(() => {
       setPhase("hold");
-    }, 1100);
+    }, 980);
 
     const tLift = setTimeout(() => {
       setPhase("lifting");
-    }, 2100);
+    }, 1680);
 
     const tSettle = setTimeout(() => {
       if (!settledRef.current) {
         settledRef.current = true;
         onSettleStart?.();
       }
-    }, 2280);
+    }, 1820);
 
     const tDone = setTimeout(() => {
       finishIntro();
-    }, 3200);
+    }, 2560);
 
     return () => {
       cancelAnimationFrame(rafId);

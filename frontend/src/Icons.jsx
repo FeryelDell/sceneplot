@@ -297,3 +297,102 @@ export function IconSearch({ size = 15 }) {
     </IconBase>
   );
 }
+
+export function IconLayers({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <polygon points="12 2 2 7 12 12 22 7 12 2" />
+      <polyline points="2 12 12 17 22 12" />
+      <polyline points="2 17 12 22 22 17" />
+    </IconBase>
+  );
+}
+
+export function IconGrid({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <rect x="14" y="14" width="7" height="7" rx="1" />
+    </IconBase>
+  );
+}
+
+export function IconMap({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21 3 6" />
+      <line x1="9" y1="3" x2="9" y2="18" />
+      <line x1="15" y1="6" x2="15" y2="21" />
+    </IconBase>
+  );
+}
+
+export function IconDownload({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" y1="15" x2="12" y2="3" />
+    </IconBase>
+  );
+}
+
+export function IconHelpCircle({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9.25a2.5 2.5 0 0 1 4.75 1c0 1.6-2.25 2-2.25 3.25" />
+      <line x1="12" y1="17" x2="12.01" y2="17" />
+    </IconBase>
+  );
+}
+
+export function IconChevronLeft({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="m15 18-6-6 6-6" />
+    </IconBase>
+  );
+}
+
+export function IconImage({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="8.5" cy="9.5" r="1.5" />
+      <path d="m21 15-5-5L5 20" />
+    </IconBase>
+  );
+}
+
+export function IconGitBranch({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <line x1="6" y1="3" x2="6" y2="15" />
+      <circle cx="18" cy="6" r="3" />
+      <circle cx="6" cy="18" r="3" />
+      <path d="M18 9a9 9 0 0 1-9 9" />
+    </IconBase>
+  );
+}
+
+export function IconMessageSquare({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </IconBase>
+  );
+}
+
+export function IconFileText({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <polyline points="14 2 14 8 20 8" />
+      <line x1="9" y1="13" x2="15" y2="13" />
+      <line x1="9" y1="17" x2="13" y2="17" />
+    </IconBase>
+  );
+}

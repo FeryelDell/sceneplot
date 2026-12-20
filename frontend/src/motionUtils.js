@@ -55,16 +55,22 @@ export function runThemeCircularWipe(sourceEventOrEl, commitThemeChange) {
     y = sourceEventOrEl.clientY;
   }
 
+  const endRadius = Math.hypot(
+    Math.max(x, window.innerWidth - x),
+    Math.max(y, window.innerHeight - y)
+  );
+
   const root = document.documentElement;
   root.style.setProperty("--wipe-x", `${Math.round(x)}px`);
   root.style.setProperty("--wipe-y", `${Math.round(y)}px`);
+  root.style.setProperty("--wipe-end-radius", `${Math.ceil(endRadius)}px`);
 
   if (prefersReducedMotion() || typeof document.startViewTransition !== "function") {
     commitThemeChange();
     return;
   }
 
-  root.classList.add("theme-wiping");
+  root.classList.add("theme-wiping", "is-theme-wiping");
   let transition;
   try {
     transition = document.startViewTransition(() => {
@@ -73,13 +79,13 @@ export function runThemeCircularWipe(sourceEventOrEl, commitThemeChange) {
       });
     });
   } catch {
-    root.classList.remove("theme-wiping");
+    root.classList.remove("theme-wiping", "is-theme-wiping");
     commitThemeChange();
     return;
   }
 
   transition.finished.finally(() => {
-    root.classList.remove("theme-wiping");
+    root.classList.remove("theme-wiping", "is-theme-wiping");
   });
 }
 
