@@ -195,14 +195,14 @@ export default function FieldManualModal({ open, onClose, theme, onThemeChange }
           <section className="t-page" data-page-id="1" data-pos={pagePos(1)} aria-hidden={step !== 1}>
             <div className="manual-page-inner">
               <div className="manual-copy">
-                <h3 className="manual-step-heading">Scene cards and multi-beat scripts</h3>
+                <h3 className="manual-step-heading">Scene cards and multi-line scripts</h3>
                 <p className="manual-step-desc">
                   Stack dialogue, narration, inner thoughts, stage actions, SFX, and UI cues inside a single scene card.
                 </p>
               </div>
 
               <div className="manual-diagram">
-                <div className="manual-pill-row" role="group" aria-label="Preview beat types">
+                <div className="manual-pill-row" role="group" aria-label="Preview line types">
                   {BEAT_SAMPLES.map((b) => (
                     <button
                       key={b.id}

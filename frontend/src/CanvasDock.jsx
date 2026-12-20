@@ -2,14 +2,14 @@ import { Panel, useReactFlow, useViewport } from "@xyflow/react";
 import { IconMaximize, IconMinus, IconPlus } from "./Icons";
 import { RollingNumber } from "./MotionPrimitives";
 
-export default function CanvasDock() {
+export default function CanvasDock({ nodeCount = 0, edgeCount = 0, isSpacePanning = false }) {
   const { zoomIn, zoomOut, fitView, zoomTo } = useReactFlow();
   const { zoom } = useViewport();
   const zoomPercent = Math.round(zoom * 100);
 
   return (
     <Panel position="bottom-left">
-      <div className="canvas-dock" role="toolbar" aria-label="Canvas zoom controls">
+      <div className="canvas-dock" role="toolbar" aria-label="Canvas viewport controls">
         <button
           type="button"
           className="dock-btn dock-btn-icon t-press t-press--icon"
@@ -45,11 +45,38 @@ export default function CanvasDock() {
           type="button"
           className="dock-btn t-press"
           onClick={() => fitView({ padding: 0.22, duration: 280 })}
-          title="Fit story in view"
+          title="Fit story in view (F)"
         >
           <IconMaximize />
           <span>Fit view</span>
+          <kbd className="kbd dock-kbd">F</kbd>
         </button>
+
+        <span className="dock-divider" aria-hidden="true" />
+
+        <div className="dock-stat" aria-label="Graph counts">
+          <span>
+            <strong>
+              <RollingNumber value={nodeCount} />
+            </strong>{" "}
+            {nodeCount === 1 ? "node" : "nodes"}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            <strong>
+              <RollingNumber value={edgeCount} />
+            </strong>{" "}
+            {edgeCount === 1 ? "link" : "links"}
+          </span>
+        </div>
+
+        <span className="dock-divider dock-hint-divider" aria-hidden="true" />
+
+        <div className={`dock-nav-hint ${isSpacePanning ? "is-panning" : ""}`.trim()}>
+          <span>Drag: select</span>
+          <span aria-hidden="true">·</span>
+          <span className="dock-nav-pan">Space + drag: pan</span>
+        </div>
       </div>
     </Panel>
   );

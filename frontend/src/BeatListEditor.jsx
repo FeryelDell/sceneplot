@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { BEAT_TYPES, BEAT_TYPE_MAP, createBeat, findCastForBeat } from "./beatUtils";
 import { IconArrowDown, IconArrowUp, IconPlus, IconX } from "./Icons";
-import { ElasticSegmentedTabs } from "./MotionPrimitives";
+import { ElasticSegmentedTabs, StudioSelect } from "./MotionPrimitives";
 
 const BEAT_TAB_LABELS = {
   dialogue: "Dialogue",
@@ -76,7 +76,7 @@ export default function BeatListEditor({ beats, cast, onChangeBeats, onOpenCast 
     <div className="beat-editor-section">
       <div className="beat-editor-top">
         <span className="field-label tabular">
-          Script sequence ({beats.length} {beats.length === 1 ? "beat" : "beats"})
+          Script lines ({beats.length} {beats.length === 1 ? "line" : "lines"})
         </span>
         <button type="button" onClick={onOpenCast} className="btn-ghost btn-sm" style={{ height: "28px", padding: "0 8px", fontSize: "12px" }}>
           Manage cast
@@ -85,7 +85,7 @@ export default function BeatListEditor({ beats, cast, onChangeBeats, onOpenCast 
 
       {/* Beat Accordion List */}
       {beats.length === 0 ? (
-        <div className="beat-editor-empty">No beats yet. Add one below</div>
+        <div className="beat-editor-empty">No lines yet. Add one below</div>
       ) : (
         <div className="beat-editor-list">
           {beats.map((beat, idx) => {
@@ -125,8 +125,8 @@ export default function BeatListEditor({ beats, cast, onChangeBeats, onOpenCast 
                       className="beat-icon-btn"
                       onClick={() => handleMove(idx, -1)}
                       disabled={idx === 0}
-                      title="Move beat up"
-                      aria-label="Move beat up"
+                      title="Move line up"
+                      aria-label="Move line up"
                     >
                       <IconArrowUp />
                     </button>
@@ -135,8 +135,8 @@ export default function BeatListEditor({ beats, cast, onChangeBeats, onOpenCast 
                       className="beat-icon-btn"
                       onClick={() => handleMove(idx, 1)}
                       disabled={idx === beats.length - 1}
-                      title="Move beat down"
-                      aria-label="Move beat down"
+                      title="Move line down"
+                      aria-label="Move line down"
                     >
                       <IconArrowDown />
                     </button>
@@ -144,8 +144,8 @@ export default function BeatListEditor({ beats, cast, onChangeBeats, onOpenCast 
                       type="button"
                       className="beat-icon-btn btn-danger"
                       onClick={() => handleDelete(beat.id)}
-                      title="Delete beat"
-                      aria-label="Delete beat"
+                      title="Delete line"
+                      aria-label="Delete line"
                     >
                       <IconX />
                     </button>
@@ -155,12 +155,12 @@ export default function BeatListEditor({ beats, cast, onChangeBeats, onOpenCast 
                 {/* Expanded Beat Fields */}
                 {isExpanded && (
                   <div className="beat-editor-body">
-                    {/* Beat Type Selector */}
+                    {/* Line Type Selector */}
                     <ElasticSegmentedTabs
                       options={BEAT_TAB_OPTIONS}
                       value={beat.type}
                       onChange={(nextType) => handleUpdate(beat.id, { type: nextType })}
-                      ariaLabel="Beat type"
+                      ariaLabel="Line type"
                       size="sm"
                       fullWidth
                     />
@@ -169,24 +169,28 @@ export default function BeatListEditor({ beats, cast, onChangeBeats, onOpenCast 
                     {meta.needsSpeaker && (
                       <>
                         <div className="segmented-grid-2">
-                          <select
+                          <StudioSelect
+                            size="sm"
+                            ariaLabel="Select cast speaker"
                             value={matchedChar?.id || ""}
-                            onChange={(e) => {
-                              const picked = cast.find((c) => c.id === e.target.value);
+                            placeholder="Custom"
+                            options={[
+                              { value: "", label: "Custom" },
+                              ...cast.map((c) => ({
+                                value: c.id,
+                                label: c.name || "Unnamed",
+                                swatch: c.color,
+                              })),
+                            ]}
+                            onChange={(nextCharId) => {
+                              const picked = cast.find((c) => c.id === nextCharId);
                               if (!picked) {
                                 handleUpdate(beat.id, { characterId: "" });
                                 return;
                               }
                               handleUpdate(beat.id, { characterId: picked.id, speaker: picked.name });
                             }}
-                          >
-                            <option value="">Custom</option>
-                            {cast.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.name}
-                              </option>
-                            ))}
-                          </select>
+                          />
 
                           <input
                             type="text"
@@ -213,7 +217,7 @@ export default function BeatListEditor({ beats, cast, onChangeBeats, onOpenCast 
 
                     <textarea
                       rows={3}
-                      placeholder={PLACEHOLDERS[beat.type] || "Beat text"}
+                      placeholder={PLACEHOLDERS[beat.type] || "Line text"}
                       value={beat.text || ""}
                       onChange={(e) => handleUpdate(beat.id, { text: e.target.value })}
                     />

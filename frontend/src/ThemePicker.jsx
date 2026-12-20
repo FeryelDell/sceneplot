@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { THEMES } from "./themes";
-import { BrandMark, IconCheck, IconChevronDown, IconChevronUp } from "./Icons";
+import { BrandMark, IconCheck, IconChevronDown, IconChevronUp, IconLayers } from "./Icons";
 import { IconSwap } from "./MotionPrimitives";
 import { useAnimatedPresence } from "./motionUtils";
 
 export default function ThemePicker({ theme, onChange }) {
   const [open, setOpen] = useState(false);
+  const [iconKick, setIconKick] = useState(0);
   const containerRef = useRef(null);
   const current = THEMES.find((t) => t.id === theme) || THEMES[0];
   const originalTheme = THEMES.find((t) => t.isOriginal) || THEMES[0];
@@ -39,22 +40,23 @@ export default function ThemePicker({ theme, onChange }) {
     <div ref={containerRef} className="theme-picker-root">
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        className="theme-trigger t-press"
+        onClick={() => {
+          setOpen((prev) => !prev);
+          setIconKick((n) => n + 1);
+        }}
+        className={`theme-trigger t-press ${open ? "is-open" : ""}`.trim()}
         aria-expanded={open}
         aria-haspopup="menu"
       >
-        <span className="swatch-dots" aria-hidden="true">
-          {current.swatches.slice(1, 4).map((hex, i) => (
-            <span key={i} className="swatch-dot" style={{ background: hex }} />
-          ))}
+        <span key={iconKick} className={`theme-trigger-icon ${iconKick > 0 ? "is-icon-kicked" : ""}`.trim()} aria-hidden="true">
+          <IconLayers size={16} />
         </span>
-        <span>{current.name}</span>
+        <span className="theme-trigger-name">{current.name}</span>
         <span className="theme-trigger-chevron">
           <IconSwap
             state={open ? "b" : "a"}
-            iconA={<IconChevronDown />}
-            iconB={<IconChevronUp />}
+            iconA={<IconChevronDown size={14} />}
+            iconB={<IconChevronUp size={14} />}
           />
         </span>
       </button>

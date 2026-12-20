@@ -17,9 +17,14 @@ import {
   ElasticSegmentedTabs,
   ExpandableSearch,
   HoldToConfirmButton,
-  MagneticButton,
+  MorphSubmitButton,
   ShimmerHandoff,
 } from "./MotionPrimitives";
+import {
+  DEMO_PROJECT_TITLE,
+  createBlankStarterGraph,
+  createDemoGraph,
+} from "./demoScript";
 import {
   prefersReducedMotion,
   runThemeCircularWipe,
@@ -101,6 +106,14 @@ function App() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [authPhase, setAuthPhase] = useState("idle"); // "idle" | "submitting" | "done" | "error"
+  const [authCrossfading, setAuthCrossfading] = useState(false);
+  const [createPhase, setCreatePhase] = useState("idle"); // "idle" | "submitting" | "done" | "error"
+  const [openingProjectId, setOpeningProjectId] = useState(null);
+  const [dashboardScrolled, setDashboardScrolled] = useState(false);
+
+  const authTimerRef = useRef(null);
+  const createTimerRef = useRef(null);
 
   const [projects, setProjects] = useState([]);
   const [loadedToken, setLoadedToken] = useState(null);
@@ -114,6 +127,30 @@ function App() {
   );
 
   const projectsLoading = Boolean(token) && loadedToken !== token;
+  const isDashboardScreen = Boolean(token || isGuest) && !activeProject;
+
+  useEffect(() => {
+    return () => {
+      clearTimeout(authTimerRef.current);
+      clearTimeout(createTimerRef.current);
+    };
+  }, []);
+
+  // Track scroll position on the Stories Dashboard for the collapsing sticky title
+  useEffect(() => {
+    if (!isDashboardScreen) return;
+    function onScroll() {
+      setDashboardScrolled(window.scrollY > 56);
+    }
+    const raf = requestAnimationFrame(onScroll);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [isDashboardScreen]);
+
+  const showStickyDashboardTitle = isDashboardScreen && dashboardScrolled;
 
   // Sync HTML data-theme attribute whenever theme changes
   useEffect(() => {
@@ -209,6 +246,25 @@ function App() {
     setGuideOpen(false);
   }, []);
 
+  const handleLogout = useCallback(() => {
+    localStorage.removeItem("sceneplot_token");
+    localStorage.removeItem("sceneplot_user");
+    setToken(null);
+    setLoadedToken(null);
+    setUser(null);
+    setIsGuest(false);
+    setProjects([]);
+    setStoryQuery("");
+    setActiveProject(null);
+    setOpeningProjectId(null);
+    setAuthPhase("idle");
+    setAuthCrossfading(false);
+    setAuthView("home");
+    setViewPhase("idle");
+    setIntroActive(false);
+    setHeroSettled(true);
+  }, []);
+
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
@@ -220,12 +276,14 @@ function App() {
         if (!cancelled) handleLogout();
       })
       .finally(() => {
-        if (!cancelled) setLoadedToken(token);
+        if (!cancelled) {
+          setLoadedToken(token);
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, handleLogout]);
 
   const filteredProjects = useMemo(() => {
     const q = storyQuery.trim().toLowerCase();
@@ -235,32 +293,56 @@ function App() {
 
   async function handleAuthSubmit(e) {
     e.preventDefault();
+    if (authPhase === "submitting" || authPhase === "done") return;
+    clearTimeout(authTimerRef.current);
     setError("");
+    setAuthPhase("submitting");
+
     const endpoint = isRegister ? "/register" : "/login";
+    const minTrackBeat = new Promise((resolve) => setTimeout(resolve, 420));
 
     try {
-      const data = await apiRequest(endpoint, {
-        method: "POST",
-        body: JSON.stringify({ email, password }),
-      });
-      localStorage.setItem("sceneplot_token", data.access_token);
-      localStorage.setItem("sceneplot_user", JSON.stringify(data.user));
-      setToken(data.access_token);
-      setUser(data.user);
-      setIsGuest(false);
-      setEmail("");
-      setPassword("");
-      openGuideIfFirstVisit();
+      const [data] = await Promise.all([
+        apiRequest(endpoint, {
+          method: "POST",
+          body: JSON.stringify({ email, password }),
+        }),
+        minTrackBeat,
+      ]);
+
+      setAuthPhase("done");
+      const holdMs = prefersReducedMotion() ? 120 : 480;
+      const fadeMs = prefersReducedMotion() ? 0 : 180;
+
+      authTimerRef.current = setTimeout(() => {
+        setAuthCrossfading(true);
+        authTimerRef.current = setTimeout(() => {
+          localStorage.setItem("sceneplot_token", data.access_token);
+          localStorage.setItem("sceneplot_user", JSON.stringify(data.user));
+          setToken(data.access_token);
+          setUser(data.user);
+          setIsGuest(false);
+          setEmail("");
+          setPassword("");
+          setAuthPhase("idle");
+          setAuthCrossfading(false);
+          openGuideIfFirstVisit();
+        }, fadeMs);
+      }, holdMs);
     } catch (err) {
+      await minTrackBeat;
       setError(err.message);
+      setAuthPhase("error");
+      authTimerRef.current = setTimeout(() => setAuthPhase("idle"), 1400);
     }
   }
 
   function handleGuestMode(options = {}) {
     const demoProj = {
       id: Date.now(),
-      title: "DISSOCIATED — Case #04 (Guest Sandbox)",
-      graph_data: { nodes: [], edges: [] },
+      title: DEMO_PROJECT_TITLE,
+      _isDemo: true,
+      graph_data: createDemoGraph(),
     };
     setIsGuest(true);
     setProjects([demoProj]);
@@ -270,74 +352,87 @@ function App() {
     openGuideIfFirstVisit();
   }
 
-  function handleLogout() {
-    localStorage.removeItem("sceneplot_token");
-    localStorage.removeItem("sceneplot_user");
-    setToken(null);
-    setLoadedToken(null);
-    setUser(null);
-    setIsGuest(false);
-    setProjects([]);
-    setStoryQuery("");
-    setActiveProject(null);
-    setAuthView("home");
-    setViewPhase("idle");
-    setIntroActive(false);
-    setHeroSettled(true);
-  }
-
   async function handleCreateProject(e) {
     e.preventDefault();
+    if (createPhase === "submitting") return;
+    clearTimeout(createTimerRef.current);
     setError("");
-    if (!newTitle.trim()) {
+    const trimmed = newTitle.trim();
+    if (!trimmed) {
       setError("Enter a story title first");
       return;
     }
 
+    const blankGraph = createBlankStarterGraph();
+    const minTrackBeat = new Promise((resolve) => setTimeout(resolve, 360));
+    setCreatePhase("submitting");
+
     if (isGuest) {
+      await minTrackBeat;
       const localProj = {
         id: Date.now(),
-        title: newTitle.trim(),
-        graph_data: { nodes: [], edges: [] },
+        title: trimmed,
+        _isDemo: false,
+        graph_data: blankGraph,
       };
       setProjects((prev) => [localProj, ...prev]);
       setNewTitle("");
+      setCreatePhase("done");
+      createTimerRef.current = setTimeout(() => setCreatePhase("idle"), 1100);
       return;
     }
 
     try {
-      const created = await apiRequest(
-        "/projects",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            title: newTitle.trim(),
-            graph_data: { nodes: [], edges: [] },
-          }),
-        },
-        token
-      );
+      const [created] = await Promise.all([
+        apiRequest(
+          "/projects",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              title: trimmed,
+              graph_data: blankGraph,
+            }),
+          },
+          token
+        ),
+        minTrackBeat,
+      ]);
       setProjects((prev) => [created, ...prev]);
       setNewTitle("");
+      setCreatePhase("done");
+      createTimerRef.current = setTimeout(() => setCreatePhase("idle"), 1100);
     } catch (err) {
+      await minTrackBeat;
       setError(err.message);
+      setCreatePhase("error");
+      createTimerRef.current = setTimeout(() => setCreatePhase("idle"), 1400);
     }
   }
 
   async function handleOpenProject(proj) {
+    if (openingProjectId !== null) return;
     if (isGuest) {
       setActiveProject(proj);
       return;
     }
 
     setError("");
-    setActiveProject({ ...proj, _loading: true });
+    setOpeningProjectId(proj.id);
+
+    const inlineBeat = prefersReducedMotion() ? 0 : 220;
+    const minSweep = new Promise((resolve) => setTimeout(resolve, inlineBeat));
+
     try {
-      const fullProject = await apiRequest(`/projects/${proj.id}`, {}, token);
+      const fetchPromise = apiRequest(`/projects/${proj.id}`, {}, token);
+      await minSweep;
+      setActiveProject({ ...proj, _loading: true });
+      const fullProject = await fetchPromise;
       setActiveProject(fullProject);
     } catch (err) {
       setActiveProject(null);
       setError(err.message);
+    } finally {
+      setOpeningProjectId(null);
     }
   }
 
@@ -357,12 +452,13 @@ function App() {
 
   // --- SCREEN 1: PUBLIC LANDING HOMEPAGE & AUTH GATE ---
   if (!token && !isGuest) {
-    const viewStageClass =
-      viewPhase === "exiting"
-        ? "hp-view-stage is-exiting"
-        : viewPhase === "entering"
-          ? "hp-view-stage is-entering"
-          : "hp-view-stage";
+    const viewStageClass = [
+      "hp-view-stage",
+      viewPhase === "exiting" || authCrossfading ? "is-exiting" : "",
+      viewPhase === "entering" ? "is-entering" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
 
     return (
       <>
@@ -456,9 +552,15 @@ function App() {
 
                       {error && <p className="field-error">{error}</p>}
 
-                      <MagneticButton type="submit" className="btn-primary auth-submit">
-                        {isRegister ? "Create account" : "Sign in"}
-                      </MagneticButton>
+                      <MorphSubmitButton
+                        type="submit"
+                        status={authPhase}
+                        idleLabel={isRegister ? "Create account" : "Sign in"}
+                        doneLabel={isRegister ? "Account created" : "Signed in"}
+                        errorLabel={isRegister ? "Retry sign up" : "Retry sign in"}
+                        fullWidth
+                        className="auth-submit-morph"
+                      />
                     </form>
 
                     <div className="auth-secondary-row">
@@ -490,6 +592,7 @@ function App() {
     return (
       <>
         <StoryEditor
+          key={activeProject.id}
           project={activeProject}
           isLoading={Boolean(activeProject._loading)}
           isGuest={isGuest}
@@ -517,11 +620,31 @@ function App() {
 
   // --- SCREEN 3: PROJECTS DASHBOARD ---
   return (
-    <div>
-      <nav className="studio-nav">
-        <div className="brand-lockup">
-          <BrandMark />
-          <span className="brand-wordmark">Sceneplot</span>
+    <div className="dashboard-shell">
+      <nav className={`studio-nav ${showStickyDashboardTitle ? "is-scrolled" : ""}`.trim()}>
+        <div className="studio-nav-left">
+          <div className="brand-lockup">
+            <BrandMark />
+            <span className="brand-wordmark">Sceneplot</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              window.scrollTo({
+                top: 0,
+                behavior: prefersReducedMotion() ? "auto" : "smooth",
+              })
+            }
+            className={`studio-nav-sticky-title ${showStickyDashboardTitle ? "is-visible" : ""}`.trim()}
+            tabIndex={showStickyDashboardTitle ? 0 : -1}
+            aria-hidden={!showStickyDashboardTitle}
+            title="Scroll back to top"
+          >
+            <span className="studio-nav-sticky-sep" aria-hidden="true">/</span>
+            <span>Your stories</span>
+            <span className="studio-nav-sticky-count tabular">{projects.length}</span>
+          </button>
         </div>
 
         <div className="studio-nav-right">
@@ -553,8 +676,8 @@ function App() {
 
       <main className="workspace-main">
         <div className="workspace-header">
-          <div>
-            <h1 className="workspace-title">Stories</h1>
+          <div className={`workspace-heading-group ${showStickyDashboardTitle ? "is-collapsed" : ""}`.trim()}>
+            <h1 className="workspace-title">Your stories</h1>
             <p className="workspace-subtitle">
               {projects.length === 1
                 ? "1 narrative workspace"
@@ -579,12 +702,18 @@ function App() {
                 placeholder="Story title"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
+                disabled={createPhase === "submitting"}
                 required
               />
-              <MagneticButton type="submit" className="btn-primary">
-                <IconPlus />
-                <span>New story</span>
-              </MagneticButton>
+              <MorphSubmitButton
+                type="submit"
+                status={createPhase}
+                idleLabel="New story"
+                doneLabel="Created"
+                errorLabel="Retry"
+                icon={<IconPlus size={15} />}
+                className="create-story-morph"
+              />
             </form>
           </div>
         </div>
@@ -619,8 +748,19 @@ function App() {
             </div>
           ) : (
             <div className="project-grid">
-              {filteredProjects.map((proj) => (
-                <article key={proj.id} className="project-card">
+              {filteredProjects.map((proj) => {
+                const isOpening = openingProjectId === proj.id;
+                return (
+                <article
+                  key={proj.id}
+                  className={`project-card ${isOpening ? "is-opening" : ""}`.trim()}
+                  aria-busy={isOpening}
+                >
+                  {isOpening && (
+                    <div className="project-card-progress t-progress" aria-hidden="true">
+                      <div className="t-progress-sweep" />
+                    </div>
+                  )}
                   <div className="project-card-art" onClick={() => handleOpenProject(proj)}>
                     <span className="project-card-index">
                       {isGuest ? "Sandbox" : `#${proj.id}`}
@@ -679,20 +819,25 @@ function App() {
                   <div className="project-card-body">
                     <div>
                       <h2 className="project-card-title">{proj.title}</h2>
-                      <p className="project-card-meta">{formatUpdatedAt(proj.updated_at)}</p>
+                      <p className="project-card-meta">
+                        {isOpening ? "Opening studio..." : formatUpdatedAt(proj.updated_at)}
+                      </p>
                     </div>
 
                     <div className="project-card-actions">
                       <button
                         type="button"
                         onClick={() => handleOpenProject(proj)}
-                        className="btn-secondary btn-sm"
+                        disabled={openingProjectId !== null}
+                        className={`btn-secondary btn-sm project-open-btn t-press ${isOpening ? "is-opening" : ""}`.trim()}
                       >
-                        <span>Open studio</span>
-                        <IconArrowRight />
+                        <span className="project-open-sweep" aria-hidden="true" />
+                        <span>{isOpening ? "Opening..." : "Open studio"}</span>
+                        {!isOpening && <IconArrowRight />}
                       </button>
                       <HoldToConfirmButton
                         onConfirm={() => handleDeleteProject(proj.id)}
+                        disabled={isOpening}
                         className="btn-ghost btn-sm"
                         holdingLabel="Hold to delete..."
                         title={`Press and hold to delete "${proj.title}"`}
@@ -703,7 +848,8 @@ function App() {
                     </div>
                   </div>
                 </article>
-              ))}
+                );
+              })}
             </div>
           )}
         </ShimmerHandoff>

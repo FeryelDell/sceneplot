@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { compressImageToDataUrl } from "./imageUtils";
 import { IconPlus, IconUpload, IconX } from "./Icons";
-import { HoldToConfirmButton } from "./MotionPrimitives";
+import { HoldToConfirmButton, StudioSelect } from "./MotionPrimitives";
 import { useAnimatedPresence } from "./motionUtils";
 
 const ROLE_OPTIONS = ["Protagonist", "Companion", "Antagonist", "NPC", "Narrator"];
@@ -211,19 +211,15 @@ export default function CastModal({ open = true, cast, onClose, onAddCharacter, 
                     />
                   </label>
 
-                  <label className="field">
+                  <div className="field">
                     <span className="field-label">Role</span>
-                    <select
-                      value={activeChar.role}
-                      onChange={(e) => onUpdateCharacter(activeChar.id, { role: e.target.value })}
-                    >
-                      {ROLE_OPTIONS.map((r) => (
-                        <option key={r} value={r}>
-                          {r}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                    <StudioSelect
+                      ariaLabel="Character role"
+                      value={activeChar.role || "NPC"}
+                      options={ROLE_OPTIONS.map((r) => ({ value: r, label: r }))}
+                      onChange={(nextRole) => onUpdateCharacter(activeChar.id, { role: nextRole })}
+                    />
+                  </div>
                 </div>
 
                 <div className="field">

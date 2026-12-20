@@ -4,40 +4,40 @@ import { RollingNumber, SquashToggle, TextSwap } from "./MotionPrimitives";
 import { handleSheenMove } from "./motionUtils";
 
 const INSPECT_PREVIEW = {
-  thread: {
-    speaker: "Detective",
-    speakerColor: "var(--kind-narration)",
-    mood: "internal · Thread Match · Two Hands",
-    line: "One hand lists bus times. The other only writes warnings — she dissociated before she left.",
-    badge: "Thread linked · Split Timeline",
-  },
-  audio: {
-    speaker: "Unknown Voice",
+  book: {
+    speaker: "Hanna",
     speakerColor: "var(--kind-dialogue)",
-    mood: "calm, steady · Voicemail · 02:14 AM",
-    line: "Stop searching the apartment. She asked me to keep her safe until morning.",
-    badge: "Clue added · Central Station, Platform 4",
+    mood: "stepping back · Route A · Partner Suspended",
+    line: "Fine. Don't call me next time you're cornered out there.",
+    badge: "Path locked · Hanna leaves party · IA Clearance +1",
+  },
+  wipe: {
+    speaker: "Hanna",
+    speakerColor: "var(--kind-dialogue)",
+    mood: "exhaling · Route B · Burned Evidence",
+    line: "I owe you one. Meet me at the docks before morning shift.",
+    badge: "Path locked · Quest unlocked: Pier 6 · IA Suspicion High",
   },
 };
 
 const PLAYBACK_SEQUENCES = {
-  thread: [
+  book: [
     {
       target: "source",
       beatIndex: 0,
       speaker: "Narration",
       speakerColor: "var(--kind-narration)",
-      mood: "Case #04 · Apartment 3B · Beat 1",
-      line: "Missing three days. No forced entry — just two notebooks in different handwriting on the kitchen table.",
+      mood: "Evidence Room · 01:40 · Line 1",
+      line: "Internal Affairs audits the vault at dawn. Hanna holds the only copy of the missing tape.",
       durationMs: 1650,
     },
     {
       target: "source",
       beatIndex: 1,
-      speaker: "Detective",
+      speaker: "Hanna",
       speakerColor: "var(--kind-dialogue)",
-      mood: "examining the table · Dialogue",
-      line: "Same apartment, two completely different routines. Whoever packed this bag didn't write the warning.",
+      mood: "quietly · Dialogue",
+      line: "If you log that recording, they pin the whole cover-up on me. Give me ten minutes to wipe it.",
       durationMs: 1750,
     },
     {
@@ -46,26 +46,26 @@ const PLAYBACK_SEQUENCES = {
       fireWire: true,
       speaker: "Player choice",
       speakerColor: "var(--accent)",
-      mood: "Thread · Tracing branch",
-      line: "Compare the handwriting threads",
+      mood: "By the Book · Tracing branch",
+      line: "Lock the tape into Evidence",
       durationMs: 1050,
     },
     {
       target: "branch",
       beatIndex: 0,
-      speaker: "SFX",
+      speaker: "Action",
       speakerColor: "var(--kind-action)",
-      mood: "Thread Match · Two Hands · Beat 1",
-      line: "Pages flip — ink pressure shifts mid-entry",
+      mood: "Route A · Partner Suspended · Line 1",
+      line: "You seal the cassette inside the IA drop tray.",
       durationMs: 1250,
     },
     {
       target: "branch",
       beatIndex: 1,
-      speaker: "Detective",
-      speakerColor: "var(--kind-narration)",
-      mood: "internal · Thought",
-      line: "One hand lists bus times. The other only writes warnings — she dissociated before she left.",
+      speaker: "Hanna",
+      speakerColor: "var(--kind-dialogue)",
+      mood: "stepping back · Dialogue",
+      line: "Fine. Don't call me next time you're cornered out there.",
       durationMs: 1850,
     },
     {
@@ -73,28 +73,28 @@ const PLAYBACK_SEQUENCES = {
       beatIndex: 2,
       speaker: "HUD",
       speakerColor: "var(--accent)",
-      mood: "Deduction · UI",
-      line: "Thread linked · Split Timeline",
+      mood: "Consequence · UI",
+      line: "Path locked · Hanna leaves party · IA Clearance +1",
       durationMs: 1900,
     },
   ],
-  audio: [
+  wipe: [
     {
       target: "source",
       beatIndex: 0,
       speaker: "Narration",
       speakerColor: "var(--kind-narration)",
-      mood: "Case #04 · Apartment 3B · Beat 1",
-      line: "Missing three days. No forced entry — just two notebooks in different handwriting on the kitchen table.",
+      mood: "Evidence Room · 01:40 · Line 1",
+      line: "Internal Affairs audits the vault at dawn. Hanna holds the only copy of the missing tape.",
       durationMs: 1650,
     },
     {
       target: "source",
       beatIndex: 1,
-      speaker: "Detective",
+      speaker: "Hanna",
       speakerColor: "var(--kind-dialogue)",
-      mood: "examining the table · Dialogue",
-      line: "Same apartment, two completely different routines. Whoever packed this bag didn't write the warning.",
+      mood: "quietly · Dialogue",
+      line: "If you log that recording, they pin the whole cover-up on me. Give me ten minutes to wipe it.",
       durationMs: 1750,
     },
     {
@@ -103,8 +103,8 @@ const PLAYBACK_SEQUENCES = {
       fireWire: true,
       speaker: "Player choice",
       speakerColor: "var(--accent)",
-      mood: "Audio · Tracing branch",
-      line: "Play the 02:14 AM voicemail",
+      mood: "Accomplice · Tracing branch",
+      line: "Wipe the tape and cover for her",
       durationMs: 1050,
     },
     {
@@ -112,17 +112,17 @@ const PLAYBACK_SEQUENCES = {
       beatIndex: 0,
       speaker: "SFX",
       speakerColor: "var(--kind-action)",
-      mood: "Voicemail · 02:14 AM · Beat 1",
-      line: "Line crackle — distant platform chime",
+      mood: "Route B · Burned Evidence · Line 1",
+      line: "Bulk eraser hums — magnetic track wiped clean",
       durationMs: 1250,
     },
     {
       target: "branch",
       beatIndex: 1,
-      speaker: "Unknown Voice",
+      speaker: "Hanna",
       speakerColor: "var(--kind-dialogue)",
-      mood: "calm, steady · Dialogue",
-      line: "Stop searching the apartment. She asked me to keep her safe until morning.",
+      mood: "exhaling · Dialogue",
+      line: "I owe you one. Meet me at the docks before morning shift.",
       durationMs: 1850,
     },
     {
@@ -130,8 +130,8 @@ const PLAYBACK_SEQUENCES = {
       beatIndex: 2,
       speaker: "HUD",
       speakerColor: "var(--accent)",
-      mood: "Case File · UI",
-      line: "Clue added · Central Station, Platform 4",
+      mood: "Consequence · UI",
+      line: "Path locked · Quest unlocked: Pier 6 · IA Suspicion High",
       durationMs: 1900,
     },
   ],
@@ -217,7 +217,7 @@ export default function BackstageStage({ variant = "hero" }) {
   });
   const [draggingId, setDraggingId] = useState(null);
   const [hasDragged, setHasDragged] = useState(false);
-  const [activeBranch, setActiveBranch] = useState("thread");
+  const [activeBranch, setActiveBranch] = useState("book");
   const [playBeat, setPlayBeat] = useState(false);
   const [playStep, setPlayStep] = useState(0);
   const [pulseCount, setPulseCount] = useState(0);
@@ -382,15 +382,15 @@ export default function BackstageStage({ variant = "hero" }) {
 
   const pathThread = makeCubicBezier(threadFrom, branchATo);
   const pathAudio = makeCubicBezier(audioFrom, branchBTo);
-  const isThread = activeBranch === "thread";
-  const activePath = isThread ? pathThread : pathAudio;
+  const isRouteA = activeBranch === "book";
+  const activePath = isRouteA ? pathThread : pathAudio;
 
   const isSourcePlaying = playBeat && activePlayBeat?.target === "source";
   const isChoicePlaying = playBeat && activePlayBeat?.target === "choice";
   const isBranchPlaying = playBeat && activePlayBeat?.target === "branch";
 
-  const branchAIlluminated = isThread && (!playBeat || isBranchPlaying || isChoicePlaying);
-  const branchBIlluminated = !isThread && (!playBeat || isBranchPlaying || isChoicePlaying);
+  const branchAIlluminated = isRouteA && (!playBeat || isBranchPlaying || isChoicePlaying);
+  const branchBIlluminated = !isRouteA && (!playBeat || isBranchPlaying || isChoicePlaying);
 
   const previewData = playBeat && activePlayBeat ? activePlayBeat : INSPECT_PREVIEW[activeBranch];
 
@@ -401,7 +401,7 @@ export default function BackstageStage({ variant = "hero" }) {
   const targetWidthClass = isHero ? "hp-stage-card-target" : "stage-card-target";
 
   return (
-    <div className={shellClass} aria-label="Interactive DISSOCIATED Case #04 scene graph">
+    <div className={shellClass} aria-label="Interactive Evidence Room branching scene graph">
       {isHero && (
         <div className="rpg-frame-corners" aria-hidden="true">
           <span className="rpg-corner rpg-corner--tl" />
@@ -427,7 +427,7 @@ export default function BackstageStage({ variant = "hero" }) {
             branches
           </span>
           <span>·</span>
-          <span>DISSOCIATED · Act I</span>
+          <span>Evidence Room · Act II</span>
         </div>
 
         <div className="stage-controls">
@@ -446,8 +446,8 @@ export default function BackstageStage({ variant = "hero" }) {
           <SquashToggle
             checked={playBeat}
             onChange={handleTogglePlayBeat}
-            label="Play beat"
-            ariaLabel="Toggle animated beat playback"
+            label="Play scene"
+            ariaLabel="Toggle animated scene playback"
           />
         </div>
       </div>
@@ -460,11 +460,11 @@ export default function BackstageStage({ variant = "hero" }) {
         <svg className="stage-wires-svg" aria-hidden="true">
           <path
             d={pathThread}
-            className={`stage-wire-path ${isThread ? "is-active" : "is-dimmed"} ${isChoicePlaying && isThread ? "is-firing" : ""}`.trim()}
+            className={`stage-wire-path ${isRouteA ? "is-active" : "is-dimmed"} ${isChoicePlaying && isRouteA ? "is-firing" : ""}`.trim()}
           />
           <path
             d={pathAudio}
-            className={`stage-wire-path ${!isThread ? "is-active" : "is-dimmed"} ${isChoicePlaying && !isThread ? "is-firing" : ""}`.trim()}
+            className={`stage-wire-path ${!isRouteA ? "is-active" : "is-dimmed"} ${isChoicePlaying && !isRouteA ? "is-firing" : ""}`.trim()}
           />
           <path id={activePathId} d={activePath} fill="none" stroke="none" />
 
@@ -525,7 +525,7 @@ export default function BackstageStage({ variant = "hero" }) {
           )}
         </svg>
 
-        {/* Scene 1: Case #04 · Apartment 3B */}
+        {/* Scene 1: Evidence Room · 01:40 */}
         <div
           ref={sourceCardRef}
           className={`stage-card ${sourceWidthClass} has-sheen ${!playBeat || isSourcePlaying || isChoicePlaying ? "is-selected" : ""} ${draggingId === "source" ? "is-dragging" : ""}`.trim()}
@@ -538,12 +538,12 @@ export default function BackstageStage({ variant = "hero" }) {
         >
           <span className="card-sheen" aria-hidden="true" />
           <div className="stage-card-head">
-            <span className="stage-card-title">Case #04 · Apartment 3B</span>
+            <span className="stage-card-title">Evidence Room · 01:40</span>
             <span className="stage-card-meta-group">
-              <span className="stage-act-pill">Act I</span>
+              <span className="stage-act-pill">Act II</span>
               <span className="stage-card-kind">
                 <span className="kind-dot" style={{ background: "var(--kind-narration)" }} />
-                Investigation
+                Crossroads
               </span>
             </span>
           </div>
@@ -552,8 +552,8 @@ export default function BackstageStage({ variant = "hero" }) {
             <div
               className={`beat-item beat-action stage-beat-row ${isSourcePlaying && activePlayBeat?.beatIndex === 0 ? "is-playing-beat" : ""}`.trim()}
             >
-              Missing three days. No forced entry — just two notebooks in different handwriting on
-              the kitchen table.
+              Internal Affairs audits the vault at dawn. Hanna holds the only copy of the missing
+              tape.
             </div>
             <div
               className={`beat-item stage-beat-row ${isSourcePlaying && activePlayBeat?.beatIndex === 1 ? "is-playing-beat" : ""}`.trim()}
@@ -561,13 +561,13 @@ export default function BackstageStage({ variant = "hero" }) {
               <div className="beat-speaker-line">
                 <span className="beat-speaker-name">
                   <span className="speaker-tick" style={{ background: "var(--kind-dialogue)" }} />
-                  Detective
+                  Hanna
                 </span>
-                <span className="beat-delivery">examining the table</span>
+                <span className="beat-delivery">quietly</span>
               </div>
               <div>
-                Same apartment, two completely different routines. Whoever packed this bag
-                didn&apos;t write the warning.
+                If you log that recording, they pin the whole cover-up on me. Give me ten minutes
+                to wipe it.
               </div>
             </div>
           </div>
@@ -576,18 +576,18 @@ export default function BackstageStage({ variant = "hero" }) {
             <button
               ref={choiceThreadRef}
               type="button"
-              onClick={() => selectBranch("thread")}
-              className={`stage-choice-btn ${isThread ? "is-active" : ""} ${isChoicePlaying && isThread ? "is-playing-choice" : ""}`.trim()}
-              aria-pressed={isThread}
+              onClick={() => selectBranch("book")}
+              className={`stage-choice-btn ${isRouteA ? "is-active" : ""} ${isChoicePlaying && isRouteA ? "is-playing-choice" : ""}`.trim()}
+              aria-pressed={isRouteA}
             >
               <span className="hp-choice-label">
                 <span className="node-choice-icon">
                   <IconCornerDownRight size={14} />
                 </span>
-                <span className="stage-choice-text">Compare the handwriting threads</span>
+                <span className="stage-choice-text">Lock the tape into Evidence</span>
               </span>
               <span className="stage-choice-right">
-                <span className="stage-choice-tag">Thread</span>
+                <span className="stage-choice-tag">By the Book</span>
                 <span className="stage-choice-dot" />
               </span>
             </button>
@@ -595,31 +595,31 @@ export default function BackstageStage({ variant = "hero" }) {
             <button
               ref={choiceAudioRef}
               type="button"
-              onClick={() => selectBranch("audio")}
-              className={`stage-choice-btn ${!isThread ? "is-active" : ""} ${isChoicePlaying && !isThread ? "is-playing-choice" : ""}`.trim()}
-              aria-pressed={!isThread}
+              onClick={() => selectBranch("wipe")}
+              className={`stage-choice-btn ${!isRouteA ? "is-active" : ""} ${isChoicePlaying && !isRouteA ? "is-playing-choice" : ""}`.trim()}
+              aria-pressed={!isRouteA}
             >
               <span className="hp-choice-label">
                 <span className="node-choice-icon">
                   <IconCornerDownRight size={14} />
                 </span>
-                <span className="stage-choice-text">Play the 02:14 AM voicemail</span>
+                <span className="stage-choice-text">Wipe the tape and cover for her</span>
               </span>
               <span className="stage-choice-right">
-                <span className="stage-choice-tag">Audio</span>
+                <span className="stage-choice-tag">Accomplice</span>
                 <span className="stage-choice-dot" />
               </span>
             </button>
           </div>
         </div>
 
-        {/* Branch 1: Thread Match · Two Hands */}
+        {/* Branch 1: Route A · Partner Suspended */}
         <div
           ref={branchACardRef}
           className={`stage-card ${targetWidthClass} has-sheen ${branchAIlluminated ? "is-active-branch" : "is-dimmed"} ${draggingId === "branchA" ? "is-dragging" : ""}`.trim()}
           style={{ transform: `translate3d(${positions.branchA.x}px, ${positions.branchA.y}px, 0)` }}
           onMouseMove={handleSheenMove}
-          onClick={() => selectBranch("thread")}
+          onClick={() => selectBranch("book")}
           onPointerDown={(e) => handleCardPointerDown("branchA", e)}
           onPointerMove={(e) => handleCardPointerMove("branchA", e)}
           onPointerUp={(e) => handleCardPointerUp("branchA", e)}
@@ -628,52 +628,50 @@ export default function BackstageStage({ variant = "hero" }) {
           <span className="card-sheen" aria-hidden="true" />
           <span className="stage-in-port" aria-hidden="true" />
           <div className="stage-card-head">
-            <span className="stage-card-title">Thread Match · Two Hands</span>
+            <span className="stage-card-title">Route A · Partner Suspended</span>
             <span className="stage-card-kind">
-              <span className="kind-dot" style={{ background: "var(--kind-narration)" }} />
-              Deduction
+              <span className="kind-dot" style={{ background: "var(--kind-action)" }} />
+              Consequence
             </span>
           </div>
           <div className="stage-card-body">
             <div
-              className={`beat-sfx stage-beat-row ${isBranchPlaying && isThread && activePlayBeat?.beatIndex === 0 ? "is-playing-beat" : ""}`.trim()}
+              className={`beat-item beat-action stage-beat-row ${isBranchPlaying && isRouteA && activePlayBeat?.beatIndex === 0 ? "is-playing-beat" : ""}`.trim()}
             >
-              <span className="beat-sfx-label">SFX</span>
-              <span>Pages flip — ink pressure shifts mid-entry</span>
+              You seal the cassette inside the IA drop tray.
             </div>
             <div
-              className={`beat-item beat-thought stage-beat-row ${isBranchPlaying && isThread && activePlayBeat?.beatIndex === 1 ? "is-playing-beat" : ""}`.trim()}
+              className={`beat-item stage-beat-row ${isBranchPlaying && isRouteA && activePlayBeat?.beatIndex === 1 ? "is-playing-beat" : ""}`.trim()}
             >
               <div className="beat-speaker-line">
                 <span className="beat-speaker-name">
-                  <span className="speaker-tick" style={{ background: "var(--kind-narration)" }} />
-                  Detective
+                  <span className="speaker-tick" style={{ background: "var(--kind-dialogue)" }} />
+                  Hanna
                 </span>
-                <span className="beat-delivery">internal</span>
+                <span className="beat-delivery">stepping back</span>
               </div>
               <div>
-                One hand lists bus times. The other only writes warnings — she dissociated before
-                she left.
+                Fine. Don&apos;t call me next time you&apos;re cornered out there.
               </div>
             </div>
             <div
-              className={`beat-ui stage-beat-row ${isBranchPlaying && isThread && activePlayBeat?.beatIndex === 2 ? "is-playing-beat" : ""}`.trim()}
+              className={`beat-ui stage-beat-row ${isBranchPlaying && isRouteA && activePlayBeat?.beatIndex === 2 ? "is-playing-beat" : ""}`.trim()}
             >
               <div className="beat-ui-header">
-                <span>Thread linked</span>
-                <span className="beat-ui-delivery">· Split Timeline</span>
+                <span>Path locked</span>
+                <span className="beat-ui-delivery">· Hanna leaves party · IA Clearance +1</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Branch 2: Voicemail · 02:14 AM */}
+        {/* Branch 2: Route B · Burned Evidence */}
         <div
           ref={branchBCardRef}
           className={`stage-card ${targetWidthClass} has-sheen ${branchBIlluminated ? "is-active-branch" : "is-dimmed"} ${draggingId === "branchB" ? "is-dragging" : ""}`.trim()}
           style={{ transform: `translate3d(${positions.branchB.x}px, ${positions.branchB.y}px, 0)` }}
           onMouseMove={handleSheenMove}
-          onClick={() => selectBranch("audio")}
+          onClick={() => selectBranch("wipe")}
           onPointerDown={(e) => handleCardPointerDown("branchB", e)}
           onPointerMove={(e) => handleCardPointerMove("branchB", e)}
           onPointerUp={(e) => handleCardPointerUp("branchB", e)}
@@ -682,39 +680,39 @@ export default function BackstageStage({ variant = "hero" }) {
           <span className="card-sheen" aria-hidden="true" />
           <span className="stage-in-port" aria-hidden="true" />
           <div className="stage-card-head">
-            <span className="stage-card-title">Voicemail · 02:14 AM</span>
+            <span className="stage-card-title">Route B · Burned Evidence</span>
             <span className="stage-card-kind">
               <span className="kind-dot" style={{ background: "var(--kind-dialogue)" }} />
-              Dialogue
+              Consequence
             </span>
           </div>
           <div className="stage-card-body">
             <div
-              className={`beat-sfx stage-beat-row ${isBranchPlaying && !isThread && activePlayBeat?.beatIndex === 0 ? "is-playing-beat" : ""}`.trim()}
+              className={`beat-sfx stage-beat-row ${isBranchPlaying && !isRouteA && activePlayBeat?.beatIndex === 0 ? "is-playing-beat" : ""}`.trim()}
             >
               <span className="beat-sfx-label">SFX</span>
-              <span>Line crackle — distant platform chime</span>
+              <span>Bulk eraser hums — magnetic track wiped clean</span>
             </div>
             <div
-              className={`beat-item stage-beat-row ${isBranchPlaying && !isThread && activePlayBeat?.beatIndex === 1 ? "is-playing-beat" : ""}`.trim()}
+              className={`beat-item stage-beat-row ${isBranchPlaying && !isRouteA && activePlayBeat?.beatIndex === 1 ? "is-playing-beat" : ""}`.trim()}
             >
               <div className="beat-speaker-line">
                 <span className="beat-speaker-name">
                   <span className="speaker-tick" style={{ background: "var(--kind-dialogue)" }} />
-                  Unknown Voice
+                  Hanna
                 </span>
-                <span className="beat-delivery">calm, steady</span>
+                <span className="beat-delivery">exhaling</span>
               </div>
               <div>
-                Stop searching the apartment. She asked me to keep her safe until morning.
+                I owe you one. Meet me at the docks before morning shift.
               </div>
             </div>
             <div
-              className={`beat-ui stage-beat-row ${isBranchPlaying && !isThread && activePlayBeat?.beatIndex === 2 ? "is-playing-beat" : ""}`.trim()}
+              className={`beat-ui stage-beat-row ${isBranchPlaying && !isRouteA && activePlayBeat?.beatIndex === 2 ? "is-playing-beat" : ""}`.trim()}
             >
               <div className="beat-ui-header">
-                <span>Clue added</span>
-                <span className="beat-ui-delivery">· Central Station, Platform 4</span>
+                <span>Path locked</span>
+                <span className="beat-ui-delivery">· Quest unlocked: Pier 6 · IA Suspicion High</span>
               </div>
             </div>
           </div>
@@ -732,7 +730,7 @@ export default function BackstageStage({ variant = "hero" }) {
             {playBeat ? (
               <span className="hp-playing-pill">
                 <span className="hp-playing-dot" aria-hidden="true" />
-                <span>Playing beat...</span>
+                <span>Playing scene...</span>
               </span>
             ) : (
               <span className="hp-rpg-label">In-game preview</span>
@@ -751,24 +749,24 @@ export default function BackstageStage({ variant = "hero" }) {
           </p>
         </div>
 
-        <div className="hp-rpg-choices" role="group" aria-label="Choose investigation branch">
+        <div className="hp-rpg-choices" role="group" aria-label="Choose consequence route">
           <button
             type="button"
-            onClick={() => selectBranch("thread")}
-            className={`hp-rpg-choice-pill t-press ${isThread ? "is-active" : ""}`.trim()}
-            aria-pressed={isThread}
+            onClick={() => selectBranch("book")}
+            className={`hp-rpg-choice-pill t-press ${isRouteA ? "is-active" : ""}`.trim()}
+            aria-pressed={isRouteA}
           >
             <IconCornerDownRight size={13} />
-            <span>Compare threads</span>
+            <span>By the Book</span>
           </button>
           <button
             type="button"
-            onClick={() => selectBranch("audio")}
-            className={`hp-rpg-choice-pill t-press ${!isThread ? "is-active" : ""}`.trim()}
-            aria-pressed={!isThread}
+            onClick={() => selectBranch("wipe")}
+            className={`hp-rpg-choice-pill t-press ${!isRouteA ? "is-active" : ""}`.trim()}
+            aria-pressed={!isRouteA}
           >
             <IconCornerDownRight size={13} />
-            <span>Play voicemail</span>
+            <span>Accomplice</span>
           </button>
         </div>
       </div>
