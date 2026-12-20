@@ -1,11 +1,12 @@
 export const THEMES = [
   {
     id: "folio",
-    name: "Ink & Folio",
-    tagline: "Obsidian gloss & amber folio",
+    name: "Sceneplot",
+    tagline: "Original midnight indigo & amber",
+    isOriginal: true,
     mode: "dark",
     grid: "dots",
-    swatches: ["#0B0F16", "#E0B152", "#4EA89B", "#D64B5A"],
+    swatches: ["#111827", "#F0B94B", "#4EA89B", "#D64B5A"],
   },
   {
     id: "indie",

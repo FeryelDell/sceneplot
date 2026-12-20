@@ -128,48 +128,64 @@ const STARTER_NODES = [
   {
     id: "node-start",
     type: "dialogue",
-    position: { x: 60, y: 160 },
+    position: { x: 60, y: 172 },
     data: {
       kind: "narration",
-      title: "Scene 1 — Opening",
-      speaker: "Narrator",
+      title: "Case #04 · Apartment 3B",
+      speaker: "Detective",
+      tags: ["Act I", "Investigation"],
       beats: [
         {
           id: "beat-start-1",
           type: "action",
           speaker: "",
           delivery: "",
-          text: "Rain taps against the window. A sealed dossier sits on your desk.",
+          text: "Missing three days. No forced entry — just two notebooks in different handwriting on the kitchen table.",
         },
         {
           id: "beat-start-2",
-          type: "thought",
-          speaker: "Protagonist",
-          delivery: "tired",
-          text: "No return address. Nobody leaves paper files anymore unless it's trouble.",
+          type: "dialogue",
+          speaker: "Detective",
+          delivery: "examining the table",
+          text: "Same apartment, two completely different routines. Whoever packed this bag didn't write the warning.",
         },
       ],
       choices: [
-        { id: "choice-open", text: "Break the seal" },
-        { id: "choice-ignore", text: "Leave it untouched" },
+        { id: "choice-thread", text: "Compare the handwriting threads", condition: "Thread" },
+        { id: "choice-audio", text: "Play the 02:14 AM voicemail", condition: "Audio" },
       ],
     },
   },
   {
     id: "node-branch-a",
     type: "dialogue",
-    position: { x: 450, y: 50 },
+    position: { x: 472, y: 24 },
     data: {
-      kind: "dialogue",
-      title: "The Keycard",
-      speaker: "Protagonist",
+      kind: "narration",
+      title: "Thread Match · Two Hands",
+      speaker: "Detective",
+      tags: ["Deduction"],
       beats: [
         {
           id: "beat-a-1",
-          type: "dialogue",
-          speaker: "Protagonist",
-          delivery: "quietly",
-          text: "Inside is a matte-black keycard and a single coordinate in Sector 4.",
+          type: "sfx",
+          speaker: "",
+          delivery: "",
+          text: "Pages flip — ink pressure shifts mid-entry",
+        },
+        {
+          id: "beat-a-2",
+          type: "thought",
+          speaker: "Detective",
+          delivery: "internal",
+          text: "One hand lists bus times. The other only writes warnings — she dissociated before she left.",
+        },
+        {
+          id: "beat-a-3",
+          type: "ui",
+          speaker: "Thread linked",
+          delivery: "Split Timeline",
+          text: "Handwriting split logged to Case #04",
         },
       ],
       choices: [],
@@ -178,25 +194,33 @@ const STARTER_NODES = [
   {
     id: "node-branch-b",
     type: "dialogue",
-    position: { x: 450, y: 290 },
+    position: { x: 472, y: 348 },
     data: {
-      kind: "action",
-      title: "Incoming Alert",
-      speaker: "Protagonist",
+      kind: "dialogue",
+      title: "Voicemail · 02:14 AM",
+      speaker: "Unknown Voice",
+      tags: ["Audio"],
       beats: [
         {
           id: "beat-b-1",
           type: "sfx",
           speaker: "",
           delivery: "",
-          text: "BZZZT BZZZT — phone vibrates on the table",
+          text: "Line crackle — distant platform chime",
         },
         {
           id: "beat-b-2",
+          type: "dialogue",
+          speaker: "Unknown Voice",
+          delivery: "calm, steady",
+          text: "Stop searching the apartment. She asked me to keep her safe until morning.",
+        },
+        {
+          id: "beat-b-3",
           type: "ui",
-          speaker: "Unknown",
-          delivery: "SMS",
-          text: "You didn't open it yet. Look out the window.",
+          speaker: "Clue added",
+          delivery: "Central Station, Platform 4",
+          text: "Voicemail timestamp verified at 02:14 AM",
         },
       ],
       choices: [],
@@ -208,14 +232,14 @@ const STARTER_EDGES = [
   {
     id: "edge-start-a",
     source: "node-start",
-    sourceHandle: "choice-open",
+    sourceHandle: "choice-thread",
     target: "node-branch-a",
     animated: true,
   },
   {
     id: "edge-start-b",
     source: "node-start",
-    sourceHandle: "choice-ignore",
+    sourceHandle: "choice-audio",
     target: "node-branch-b",
     animated: true,
   },
@@ -600,6 +624,10 @@ export default function StoryEditor({
     setSelectedEdgeId(null);
   }
 
+  const handleQuickAddConnected = useCallback((parentId) => {
+    latestRef.current.quickAddFrom?.(parentId);
+  }, []);
+
   // Inject live cast portraits, colors, search highlights & collapse metadata without polluting saved JSON
   const displayNodes = useMemo(() => {
     const castById = new Map(cast.map((c) => [c.id, c]));
@@ -625,6 +653,7 @@ export default function StoryEditor({
           castAvatar: matchedChar?.avatar || "",
           descendantCount: descendantCounts.get(n.id) || 0,
           onToggleCollapse: handleToggleCollapse,
+          onQuickAddConnected: handleQuickAddConnected,
           searchMatch: isMatch,
           searchActive: isMatch && n.id === activeMatchNodeId,
           searchDimmed: hasSearch && !isMatch,
@@ -637,6 +666,7 @@ export default function StoryEditor({
     hiddenNodeIds,
     descendantCounts,
     handleToggleCollapse,
+    handleQuickAddConnected,
     normalizedQuery,
     matchingIdSet,
     activeMatchNodeId,
@@ -692,25 +722,28 @@ export default function StoryEditor({
     setSaveStatus("Unsaved changes");
   }
 
-  // Spawn horizontally to the right of the selected node, fanning siblings up & down
-  function handleAddNode() {
-    pushHistory();
-    const id = `node-${Date.now()}`;
-    let x = 120 + nodes.length * 40;
-    let y = 140 + (nodes.length % 3) * 140;
-
-    if (selectedNode) {
-      const siblingCount = edges.filter((e) => e.source === selectedNode.id).length;
-      const offsetDirection = siblingCount % 2 === 0 ? -1 : 1;
-      const tier = Math.ceil(siblingCount / 2);
-      x = selectedNode.position.x + 360;
-      y = selectedNode.position.y + (siblingCount === 0 ? 0 : offsetDirection * tier * 170);
+  function findNonOverlappingY(targetX, preferredY, existingNodes) {
+    const columnNodes = existingNodes.filter((n) => Math.abs(n.position.x - targetX) < 340);
+    if (columnNodes.length === 0) return preferredY;
+    const minSep = 260;
+    let candidate = preferredY;
+    let step = 1;
+    const collides = (yVal) => columnNodes.some((n) => Math.abs(n.position.y - yVal) < minSep);
+    while (collides(candidate) && step < 20) {
+      const dir = step % 2 === 1 ? 1 : -1;
+      const mag = Math.ceil(step / 2) * minSep;
+      candidate = preferredY + dir * mag;
+      step += 1;
     }
+    return Math.round(candidate);
+  }
 
-    const newNode = {
+  function createEmptySceneNode(id, x, y) {
+    return {
       id,
       type: "dialogue",
-      position: { x, y },
+      selected: true,
+      position: { x: Math.round(x), y: Math.round(y) },
       data: {
         kind: "dialogue",
         title: "",
@@ -726,9 +759,87 @@ export default function StoryEditor({
         choices: [],
       },
     };
-    setNodes((prev) => [...prev, newNode]);
+  }
+
+  // Slide-out "+" button on selected node: spawn cleanly to the right, wire an edge, and select immediately
+  function quickAddFrom(parentId) {
+    const parentNode = nodes.find((n) => n.id === parentId);
+    if (!parentNode) return;
+    pushHistory();
+
+    const id = `node-${Date.now()}`;
+    const outgoingEdges = edges.filter((e) => e.source === parentId);
+    const siblingCount = outgoingEdges.length;
+    const targetX = parentNode.position.x + 380;
+    const rawOffsetY =
+      siblingCount === 0
+        ? 0
+        : (siblingCount % 2 === 1 ? 1 : -1) * Math.ceil(siblingCount / 2) * 260;
+    const targetY = findNonOverlappingY(targetX, parentNode.position.y + rawOffsetY, nodes);
+
+    const choices = parentNode.data?.choices || [];
+    let sourceHandle;
+    if (choices.length > 0) {
+      const usedHandles = new Set(outgoingEdges.map((e) => e.sourceHandle).filter(Boolean));
+      const freeChoice = choices.find((c) => !usedHandles.has(c.id)) || choices[choices.length - 1];
+      sourceHandle = freeChoice?.id;
+    }
+
+    const newNode = createEmptySceneNode(id, targetX, targetY);
+    const newEdge = {
+      id: `edge-${parentId}-${id}`,
+      source: parentId,
+      ...(sourceHandle ? { sourceHandle } : {}),
+      target: id,
+      animated: true,
+    };
+
+    setNodes((prev) => [
+      ...prev.map((n) => ({
+        ...n,
+        selected: false,
+        data: n.id === parentId && n.data?.collapsed ? { ...n.data, collapsed: false } : n.data,
+      })),
+      newNode,
+    ]);
+    setEdges((prev) => [...prev, newEdge]);
     setSelectedNodeId(id);
+    setSelectedEdgeId(null);
     setSaveStatus("Unsaved changes");
+  }
+
+  // Spawn horizontally to the right of the selected node, or near the current viewport center
+  function handleAddNode() {
+    pushHistory();
+    const id = `node-${Date.now()}`;
+    let x = 120 + nodes.length * 40;
+    let y = 140 + (nodes.length % 3) * 180;
+
+    if (selectedNode) {
+      const siblingCount = edges.filter((e) => e.source === selectedNode.id).length;
+      const offsetDirection = siblingCount % 2 === 0 ? -1 : 1;
+      const tier = Math.ceil(siblingCount / 2);
+      x = selectedNode.position.x + 380;
+      const preferredY = selectedNode.position.y + (siblingCount === 0 ? 0 : offsetDirection * tier * 240);
+      y = findNonOverlappingY(x, preferredY, nodes);
+    } else if (rfInstance?.screenToFlowPosition) {
+      const centerFlow = rfInstance.screenToFlowPosition({
+        x: window.innerWidth * 0.42,
+        y: window.innerHeight * 0.48,
+      });
+      x = centerFlow.x - 160;
+      y = findNonOverlappingY(x, centerFlow.y - 90, nodes);
+    }
+
+    const newNode = createEmptySceneNode(id, x, y);
+    setNodes((prev) => [...prev.map((n) => ({ ...n, selected: false })), newNode]);
+    setSelectedNodeId(id);
+    setSelectedEdgeId(null);
+    setSaveStatus("Unsaved changes");
+  }
+
+  function handleFitCanvasView() {
+    rfInstance?.fitView({ padding: 0.2, duration: 280 });
   }
 
   function handleAddChoice() {
@@ -834,30 +945,63 @@ export default function StoryEditor({
   }
 
   // Keep latest state in a ref so global keyboard shortcuts and search pan never read stale closures
-  latestRef.current = { nodes, edges, hiddenNodeIds, handleSave, handleUndo, handleRedo };
+  latestRef.current = {
+    nodes,
+    edges,
+    hiddenNodeIds,
+    castOpen,
+    handleSave,
+    handleUndo,
+    handleRedo,
+    handleAddNode,
+    handleFitCanvasView,
+    quickAddFrom,
+  };
 
   useEffect(() => {
-    function onKeyDown(e) {
-      const mod = e.ctrlKey || e.metaKey;
-      if (!mod) return;
+    function isEditableTarget(el) {
+      if (!el) return false;
+      const tag = el.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+      if (el.isContentEditable) return true;
+      return Boolean(el.closest?.('input, textarea, select, [contenteditable="true"]'));
+    }
 
+    function onKeyDown(e) {
       const key = e.key.toLowerCase();
-      if (key === "s") {
-        e.preventDefault();
-        latestRef.current.handleSave();
+      const mod = e.ctrlKey || e.metaKey;
+
+      if (mod) {
+        if (key === "s") {
+          e.preventDefault();
+          latestRef.current.handleSave();
+          return;
+        }
+
+        // Let normal text Undo/Redo work when typing inside editable controls
+        if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return;
+
+        if (key === "z" && !e.shiftKey) {
+          e.preventDefault();
+          latestRef.current.handleUndo();
+        } else if (key === "y" || (key === "z" && e.shiftKey)) {
+          e.preventDefault();
+          latestRef.current.handleRedo();
+        }
         return;
       }
 
-      // Let normal text Undo/Redo work when typing inside inputs or textareas
-      const tag = document.activeElement?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      // Single-key canvas shortcuts (N = New scene, F = Fit view)
+      if (e.altKey || e.repeat) return;
+      if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return;
+      if (latestRef.current.castOpen || document.querySelector('[role="dialog"]')) return;
 
-      if (key === "z" && !e.shiftKey) {
+      if (key === "n") {
         e.preventDefault();
-        latestRef.current.handleUndo();
-      } else if (key === "y" || (key === "z" && e.shiftKey)) {
+        latestRef.current.handleAddNode();
+      } else if (key === "f") {
         e.preventDefault();
-        latestRef.current.handleRedo();
+        latestRef.current.handleFitCanvasView();
       }
     }
 
@@ -1159,6 +1303,18 @@ export default function StoryEditor({
               </p>
 
               <div className="inspector-shortcuts">
+                <div className="shortcut-row">
+                  <span>New scene</span>
+                  <span className="shortcut-keys">
+                    <kbd className="kbd">N</kbd>
+                  </span>
+                </div>
+                <div className="shortcut-row">
+                  <span>Fit canvas</span>
+                  <span className="shortcut-keys">
+                    <kbd className="kbd">F</kbd>
+                  </span>
+                </div>
                 <div className="shortcut-row">
                   <span>Save story</span>
                   <span className="shortcut-keys">

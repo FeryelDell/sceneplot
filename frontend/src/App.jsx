@@ -1,27 +1,30 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "./api";
 import StoryEditor from "./StoryEditor";
 import { applyTheme, getSavedTheme } from "./themes";
 import ThemePicker from "./ThemePicker";
 import FieldManualModal from "./FieldManualModal";
+import LandingIntro from "./LandingIntro";
+import HomePage from "./HomePage";
+import BackstageStage from "./BackstageStage";
 import {
   BrandMark,
+  IconArrowLeft,
   IconArrowRight,
-  IconCornerDownRight,
   IconPlus,
-  IconRotateCcw,
 } from "./Icons";
 import {
   ElasticSegmentedTabs,
   ExpandableSearch,
   HoldToConfirmButton,
   MagneticButton,
-  RollingNumber,
   ShimmerHandoff,
-  SquashToggle,
-  TextSwap,
 } from "./MotionPrimitives";
-import { handleSheenMove } from "./motionUtils";
+import {
+  prefersReducedMotion,
+  runThemeCircularWipe,
+  shouldPlayIntro,
+} from "./motionUtils";
 
 const AUTH_MODE_TABS = [
   { id: "login", label: "Sign in" },
@@ -66,402 +69,8 @@ function formatUpdatedAt(isoString) {
   })}`;
 }
 
-function getInitialStagePositions(width, height) {
-  const safeW = Math.max(width || 720, 340);
-  const safeH = Math.max(height || 440, 360);
-  const compact = safeW < 640;
-
-  if (compact) {
-    return {
-      source: { x: 12, y: 12 },
-      branchA: { x: 12, y: 272 },
-      branchB: { x: 12, y: 400 },
-    };
-  }
-
-  const totalW = 304 + 68 + 292;
-  const startX = Math.max(12, Math.round((safeW - totalW) / 2));
-  const centerY = Math.max(24, Math.round((safeH - 310) / 2));
-
-  return {
-    source: { x: startX, y: Math.max(16, centerY + 12) },
-    branchA: { x: startX + 372, y: Math.max(12, centerY - 12) },
-    branchB: { x: startX + 372, y: Math.max(168, centerY + 148) },
-  };
-}
-
-function makeCubicBezier(from, to) {
-  const dx = Math.max(48, Math.abs(to.x - from.x) * 0.48);
-  return `M ${from.x.toFixed(1)} ${from.y.toFixed(1)} C ${(from.x + dx).toFixed(1)} ${from.y.toFixed(1)}, ${(to.x - dx).toFixed(1)} ${to.y.toFixed(1)}, ${to.x.toFixed(1)} ${to.y.toFixed(1)}`;
-}
-
 function LoginGraphPreview() {
-  const canvasRef = useRef(null);
-  const sourceCardRef = useRef(null);
-  const branchACardRef = useRef(null);
-  const branchBCardRef = useRef(null);
-  const choiceOpenRef = useRef(null);
-  const choiceIgnoreRef = useRef(null);
-  const dragRef = useRef(null);
-  const hasMovedRef = useRef(false);
-
-  const [positions, setPositions] = useState(() => getInitialStagePositions(720, 440));
-  const [anchors, setAnchors] = useState({ sourceW: 304, openY: 222, ignoreY: 258 });
-  const [draggingId, setDraggingId] = useState(null);
-  const [hasDragged, setHasDragged] = useState(false);
-  const [activeBranch, setActiveBranch] = useState("open");
-  const [playBeat, setPlayBeat] = useState(false);
-
-  const measureLayout = useCallback(() => {
-    const canvas = canvasRef.current;
-    const srcCard = sourceCardRef.current;
-    if (srcCard) {
-      const openBtn = choiceOpenRef.current;
-      const ignoreBtn = choiceIgnoreRef.current;
-      const srcRect = srcCard.getBoundingClientRect();
-      const openY = openBtn
-        ? openBtn.getBoundingClientRect().top - srcRect.top + openBtn.offsetHeight / 2
-        : 222;
-      const ignoreY = ignoreBtn
-        ? ignoreBtn.getBoundingClientRect().top - srcRect.top + ignoreBtn.offsetHeight / 2
-        : 258;
-      setAnchors({
-        sourceW: srcCard.offsetWidth || 304,
-        openY,
-        ignoreY,
-      });
-    }
-
-    if (canvas && !hasMovedRef.current) {
-      setPositions(getInitialStagePositions(canvas.clientWidth, canvas.clientHeight));
-    }
-  }, []);
-
-  useLayoutEffect(() => {
-    measureLayout();
-    const canvas = canvasRef.current;
-    if (!canvas || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => measureLayout());
-    observer.observe(canvas);
-    return () => observer.disconnect();
-  }, [measureLayout]);
-
-  function handleCardPointerDown(cardId, e) {
-    if (e.target.closest("button")) return;
-    const el = e.currentTarget;
-    el.setPointerCapture?.(e.pointerId);
-    const current = positions[cardId];
-    dragRef.current = {
-      cardId,
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      origX: current.x,
-      origY: current.y,
-      cardW: el.offsetWidth || 292,
-      cardH: el.offsetHeight || 140,
-    };
-    setDraggingId(cardId);
-  }
-
-  function handleCardPointerMove(cardId, e) {
-    const drag = dragRef.current;
-    if (!drag || drag.cardId !== cardId) return;
-    const canvas = canvasRef.current;
-    const maxW = canvas ? canvas.clientWidth : 720;
-    const maxH = canvas ? canvas.clientHeight : 440;
-    const nextX = Math.max(4, Math.min(maxW - drag.cardW - 4, drag.origX + (e.clientX - drag.startX)));
-    const nextY = Math.max(4, Math.min(maxH - drag.cardH - 4, drag.origY + (e.clientY - drag.startY)));
-
-    if (!hasMovedRef.current && (Math.abs(e.clientX - drag.startX) > 3 || Math.abs(e.clientY - drag.startY) > 3)) {
-      hasMovedRef.current = true;
-      setHasDragged(true);
-    }
-
-    setPositions((prev) => ({
-      ...prev,
-      [cardId]: { x: Math.round(nextX), y: Math.round(nextY) },
-    }));
-  }
-
-  function handleCardPointerUp(cardId, e) {
-    const drag = dragRef.current;
-    if (!drag || drag.cardId !== cardId) return;
-    e.currentTarget.releasePointerCapture?.(e.pointerId);
-    dragRef.current = null;
-    setDraggingId(null);
-  }
-
-  function handleResetLayout() {
-    hasMovedRef.current = false;
-    setHasDragged(false);
-    const canvas = canvasRef.current;
-    setPositions(getInitialStagePositions(canvas?.clientWidth || 720, canvas?.clientHeight || 440));
-  }
-
-  const openFrom = {
-    x: positions.source.x + anchors.sourceW,
-    y: positions.source.y + anchors.openY,
-  };
-  const ignoreFrom = {
-    x: positions.source.x + anchors.sourceW,
-    y: positions.source.y + anchors.ignoreY,
-  };
-  const branchATo = {
-    x: positions.branchA.x,
-    y: positions.branchA.y + 26,
-  };
-  const branchBTo = {
-    x: positions.branchB.x,
-    y: positions.branchB.y + 26,
-  };
-
-  const pathOpen = makeCubicBezier(openFrom, branchATo);
-  const pathIgnore = makeCubicBezier(ignoreFrom, branchBTo);
-  const activePath = activeBranch === "open" ? pathOpen : pathIgnore;
-
-  const isBranchOpen = activeBranch === "open";
-
-  return (
-    <div className="auth-stage" aria-label="Interactive scene graph preview">
-      <div className="stage-top-bar">
-        <div className="stage-toolbar tabular">
-          <span>
-            <strong>
-              <RollingNumber value={3} />
-            </strong>{" "}
-            scenes
-          </span>
-          <span>·</span>
-          <span>
-            <strong>
-              <RollingNumber value={2} />
-            </strong>{" "}
-            branches
-          </span>
-          <span>·</span>
-          <span>Act I</span>
-        </div>
-
-        <div className="stage-controls">
-          {hasDragged && (
-            <button
-              type="button"
-              onClick={handleResetLayout}
-              className="stage-play-btn t-press"
-              title="Reset card positions"
-            >
-              <IconRotateCcw />
-              <span>Reset</span>
-            </button>
-          )}
-          <SquashToggle
-            checked={playBeat}
-            onChange={setPlayBeat}
-            label="Play beat"
-            ariaLabel="Toggle play beat preview"
-          />
-        </div>
-      </div>
-
-      <div ref={canvasRef} className="stage-canvas">
-        {/* Live SVG Bézier Threads + Traveling Signal Pulse */}
-        <svg className="stage-wires-svg" aria-hidden="true">
-          <path
-            d={pathOpen}
-            className={`stage-wire-path ${isBranchOpen ? "is-active" : "is-dimmed"}`}
-          />
-          <path
-            d={pathIgnore}
-            className={`stage-wire-path ${!isBranchOpen ? "is-active" : "is-dimmed"}`}
-          />
-          <path id="stage-wire-active" d={activePath} fill="none" stroke="none" />
-          <circle r="6.5" className="stage-wire-pulse-ring">
-            <animateMotion dur="1.9s" repeatCount="indefinite" rotate="auto">
-              <mpath href="#stage-wire-active" />
-            </animateMotion>
-          </circle>
-          <circle r="3.2" className="stage-wire-pulse">
-            <animateMotion dur="1.9s" repeatCount="indefinite" rotate="auto">
-              <mpath href="#stage-wire-active" />
-            </animateMotion>
-          </circle>
-        </svg>
-
-        {/* Source Scene Card */}
-        <div
-          ref={sourceCardRef}
-          className={`stage-card stage-card-source has-sheen is-selected ${draggingId === "source" ? "is-dragging" : ""}`.trim()}
-          style={{ transform: `translate3d(${positions.source.x}px, ${positions.source.y}px, 0)` }}
-          onMouseMove={handleSheenMove}
-          onPointerDown={(e) => handleCardPointerDown("source", e)}
-          onPointerMove={(e) => handleCardPointerMove("source", e)}
-          onPointerUp={(e) => handleCardPointerUp("source", e)}
-          onPointerCancel={(e) => handleCardPointerUp("source", e)}
-        >
-          <span className="card-sheen" aria-hidden="true" />
-          <div className="stage-card-head">
-            <span className="stage-card-title">Scene 1 — Rainy office</span>
-            <span className="stage-card-kind">
-              <span className="kind-dot" style={{ background: "var(--kind-narration)" }} />
-              Narration
-            </span>
-          </div>
-          <div className="stage-card-body">
-            <div className="beat-item beat-action">
-              Rain taps against the window. A sealed dossier sits on the desk.
-            </div>
-            <div className="beat-item">
-              <div className="beat-speaker-line">
-                <span className="beat-speaker-name">
-                  <span className="speaker-tick" style={{ background: "var(--kind-action)" }} />
-                  Mira
-                </span>
-                <span className="beat-delivery">quietly</span>
-              </div>
-              <div>No return address. Nobody leaves paper files unless it is trouble.</div>
-            </div>
-          </div>
-          <div className="stage-card-choices">
-            <button
-              ref={choiceOpenRef}
-              type="button"
-              onClick={() => setActiveBranch("open")}
-              className={`stage-choice-btn ${isBranchOpen ? "is-active" : ""}`.trim()}
-              aria-pressed={isBranchOpen}
-            >
-              <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
-                <span className="node-choice-icon">
-                  <IconCornerDownRight />
-                </span>
-                Break the seal
-              </span>
-              <span className="stage-choice-dot" />
-            </button>
-            <button
-              ref={choiceIgnoreRef}
-              type="button"
-              onClick={() => setActiveBranch("ignore")}
-              className={`stage-choice-btn ${!isBranchOpen ? "is-active" : ""}`.trim()}
-              aria-pressed={!isBranchOpen}
-            >
-              <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
-                <span className="node-choice-icon">
-                  <IconCornerDownRight />
-                </span>
-                Leave it untouched
-              </span>
-              <span className="stage-choice-dot" />
-            </button>
-          </div>
-        </div>
-
-        {/* Branch A: The keycard */}
-        <div
-          ref={branchACardRef}
-          className={`stage-card has-sheen ${isBranchOpen ? "is-active-branch" : "is-dimmed"} ${draggingId === "branchA" ? "is-dragging" : ""}`.trim()}
-          style={{ transform: `translate3d(${positions.branchA.x}px, ${positions.branchA.y}px, 0)` }}
-          onMouseMove={handleSheenMove}
-          onClick={() => setActiveBranch("open")}
-          onPointerDown={(e) => handleCardPointerDown("branchA", e)}
-          onPointerMove={(e) => handleCardPointerMove("branchA", e)}
-          onPointerUp={(e) => handleCardPointerUp("branchA", e)}
-          onPointerCancel={(e) => handleCardPointerUp("branchA", e)}
-        >
-          <span className="card-sheen" aria-hidden="true" />
-          <span className="stage-in-port" aria-hidden="true" />
-          <div className="stage-card-head">
-            <span className="stage-card-title">The keycard</span>
-            <span className="stage-card-kind">
-              <span className="kind-dot" style={{ background: "var(--kind-dialogue)" }} />
-              Dialogue
-            </span>
-          </div>
-          <div className="stage-card-body">
-            <div className="beat-item">
-              <div className="beat-speaker-line">
-                <span className="beat-speaker-name">
-                  <span className="speaker-tick" style={{ background: "var(--kind-dialogue)" }} />
-                  Mira
-                </span>
-              </div>
-              <div>Inside is a matte-black keycard and one coordinate in Sector 4.</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Branch B: Incoming alert */}
-        <div
-          ref={branchBCardRef}
-          className={`stage-card has-sheen ${!isBranchOpen ? "is-active-branch" : "is-dimmed"} ${draggingId === "branchB" ? "is-dragging" : ""}`.trim()}
-          style={{ transform: `translate3d(${positions.branchB.x}px, ${positions.branchB.y}px, 0)` }}
-          onMouseMove={handleSheenMove}
-          onClick={() => setActiveBranch("ignore")}
-          onPointerDown={(e) => handleCardPointerDown("branchB", e)}
-          onPointerMove={(e) => handleCardPointerMove("branchB", e)}
-          onPointerUp={(e) => handleCardPointerUp("branchB", e)}
-          onPointerCancel={(e) => handleCardPointerUp("branchB", e)}
-        >
-          <span className="card-sheen" aria-hidden="true" />
-          <span className="stage-in-port" aria-hidden="true" />
-          <div className="stage-card-head">
-            <span className="stage-card-title">Incoming alert</span>
-            <span className="stage-card-kind">
-              <span className="kind-dot" style={{ background: "var(--kind-action)" }} />
-              Action
-            </span>
-          </div>
-          <div className="stage-card-body">
-            <div className="beat-sfx">
-              <span className="beat-sfx-label">SFX</span>
-              <span>Phone vibrates twice on wood</span>
-            </div>
-            <div className="beat-ui">
-              <div className="beat-ui-header">
-                <span>Unknown</span>
-                <span className="beat-ui-delivery">· SMS</span>
-              </div>
-              <div>Look out the window.</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="stage-bottom-bar">
-        <div className="stage-beat-preview-wrap" data-open={playBeat ? "true" : "false"}>
-          <div className="stage-beat-preview t-panel-slide" data-open={playBeat ? "true" : "false"}>
-            <div style={{ minWidth: 0 }}>
-              <div className="stage-beat-preview-meta">
-                <TextSwap
-                  text={
-                    isBranchOpen
-                      ? "Keycard reveal · Mira (quietly)"
-                      : "SFX + Incoming SMS · Unknown"
-                  }
-                />
-              </div>
-              <div className="stage-beat-preview-text">
-                <TextSwap
-                  text={
-                    isBranchOpen
-                      ? "Inside is a matte-black keycard and one coordinate in Sector 4."
-                      : "Phone vibrates twice on wood — SMS: \"Look out the window.\""
-                  }
-                />
-              </div>
-            </div>
-            <span className="stage-beat-preview-tag">
-              <TextSwap text={isBranchOpen ? "SECTOR 4" : "SMS ALERT"} />
-            </span>
-          </div>
-        </div>
-
-        <div className="stage-caption">
-          <span>Drag cards or pick a choice to preview</span>
-        </div>
-      </div>
-    </div>
-  );
+  return <BackstageStage variant="login" />;
 }
 
 function App() {
@@ -473,6 +82,20 @@ function App() {
     return saved ? JSON.parse(saved) : null;
   });
   const [isGuest, setIsGuest] = useState(false);
+
+  // Logged-out experience: editorial homepage ("home") <-> split login ("auth")
+  const [authView, setAuthView] = useState("home");
+  const [viewPhase, setViewPhase] = useState("idle");
+  const viewTimersRef = useRef([]);
+
+  // Act 1 preloader (once per browser session, skipped under prefers-reduced-motion)
+  const [introActive, setIntroActive] = useState(
+    () => !localStorage.getItem("sceneplot_token") && shouldPlayIntro()
+  );
+  const [introRunId, setIntroRunId] = useState(0);
+  const [heroSettled, setHeroSettled] = useState(
+    () => Boolean(localStorage.getItem("sceneplot_token")) || !shouldPlayIntro()
+  );
 
   const [isRegister, setIsRegister] = useState(false);
   const [email, setEmail] = useState("");
@@ -496,6 +119,84 @@ function App() {
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);
+
+  const handleThemeChange = useCallback(
+    (nextTheme, sourceEvent) => {
+      if (nextTheme === theme) return;
+      runThemeCircularWipe(sourceEvent, () => {
+        applyTheme(nextTheme);
+        setTheme(nextTheme);
+      });
+    },
+    [theme]
+  );
+
+  useEffect(() => {
+    return () => {
+      viewTimersRef.current.forEach((id) => clearTimeout(id));
+    };
+  }, []);
+
+  const transitionPublicView = useCallback(
+    (nextView, authMode = null) => {
+      if (authMode === "register") {
+        setIsRegister(true);
+        setError("");
+      } else if (authMode === "login") {
+        setIsRegister(false);
+        setError("");
+      }
+
+      if (nextView === authView) return;
+
+      viewTimersRef.current.forEach((id) => clearTimeout(id));
+      viewTimersRef.current = [];
+
+      if (prefersReducedMotion()) {
+        setAuthView(nextView);
+        setViewPhase("idle");
+        window.scrollTo({ top: 0, behavior: "auto" });
+        return;
+      }
+
+      setViewPhase("exiting");
+      const tSwap = setTimeout(() => {
+        setAuthView(nextView);
+        window.scrollTo({ top: 0, behavior: "auto" });
+        setViewPhase("entering");
+
+        const tIdle = setTimeout(() => {
+          setViewPhase("idle");
+        }, 320);
+        viewTimersRef.current.push(tIdle);
+      }, 150);
+
+      viewTimersRef.current.push(tSwap);
+    },
+    [authView]
+  );
+
+  const handleReplayIntro = useCallback(() => {
+    window.scrollTo({ top: 0, behavior: "auto" });
+    setAuthView("home");
+    setViewPhase("idle");
+    if (prefersReducedMotion()) {
+      setHeroSettled(true);
+      return;
+    }
+    setHeroSettled(false);
+    setIntroRunId((n) => n + 1);
+    setIntroActive(true);
+  }, []);
+
+  const handleIntroSettleStart = useCallback(() => {
+    setHeroSettled(true);
+  }, []);
+
+  const handleIntroComplete = useCallback(() => {
+    setIntroActive(false);
+    setHeroSettled(true);
+  }, []);
 
   const openGuideIfFirstVisit = useCallback(() => {
     if (localStorage.getItem(ONBOARDING_STORAGE_KEY) !== "true") {
@@ -555,15 +256,17 @@ function App() {
     }
   }
 
-  function handleGuestMode() {
+  function handleGuestMode(options = {}) {
+    const demoProj = {
+      id: Date.now(),
+      title: "DISSOCIATED — Case #04 (Guest Sandbox)",
+      graph_data: { nodes: [], edges: [] },
+    };
     setIsGuest(true);
-    setProjects([
-      {
-        id: Date.now(),
-        title: "Demo Quest (Guest Sandbox)",
-        graph_data: { nodes: [], edges: [] },
-      },
-    ]);
+    setProjects([demoProj]);
+    if (options.openImmediately) {
+      setActiveProject(demoProj);
+    }
     openGuideIfFirstVisit();
   }
 
@@ -577,6 +280,10 @@ function App() {
     setProjects([]);
     setStoryQuery("");
     setActiveProject(null);
+    setAuthView("home");
+    setViewPhase("idle");
+    setIntroActive(false);
+    setHeroSettled(true);
   }
 
   async function handleCreateProject(e) {
@@ -648,86 +355,133 @@ function App() {
     }
   }
 
-  // --- SCREEN 1: AUTH / GUEST GATE ---
+  // --- SCREEN 1: PUBLIC LANDING HOMEPAGE & AUTH GATE ---
   if (!token && !isGuest) {
+    const viewStageClass =
+      viewPhase === "exiting"
+        ? "hp-view-stage is-exiting"
+        : viewPhase === "entering"
+          ? "hp-view-stage is-entering"
+          : "hp-view-stage";
+
     return (
-      <div className="auth-shell">
-        <header className="auth-topbar">
-          <div className="brand-lockup">
-            <BrandMark />
-            <span className="brand-wordmark">Sceneplot</span>
-          </div>
-          <ThemePicker theme={theme} onChange={setTheme} />
-        </header>
+      <>
+        {introActive && (
+          <LandingIntro
+            key={introRunId}
+            active={introActive}
+            runId={introRunId}
+            onSettleStart={handleIntroSettleStart}
+            onComplete={handleIntroComplete}
+          />
+        )}
 
-        <main className="auth-split">
-          <section className="auth-pane">
-            <div className="auth-form-wrap">
-              <h1 className="auth-heading">
-                {isRegister ? "Create a script workspace" : "Write branching game scripts"}
-              </h1>
-              <p className="auth-subhead">
-                {isRegister
-                  ? "Map dialogue beats, character casts, and player choices on one canvas"
-                  : "Sign in to open your narrative projects and synced scene graphs"}
-              </p>
+        <div className={viewStageClass}>
+          {authView === "home" ? (
+            <HomePage
+              theme={theme}
+              onThemeChange={handleThemeChange}
+              onLaunchGuest={() => handleGuestMode({ openImmediately: true })}
+              onOpenAuth={(mode) => transitionPublicView("auth", mode)}
+              onReplayIntro={handleReplayIntro}
+              heroSettled={heroSettled}
+            />
+          ) : (
+            <div className="auth-shell">
+              <header className="auth-topbar">
+                <div className="auth-topbar-left">
+                  <div className="brand-lockup">
+                    <BrandMark />
+                    <span className="brand-wordmark">Sceneplot</span>
+                  </div>
+                  <span className="auth-topbar-sep" aria-hidden="true" />
+                  <button
+                    type="button"
+                    onClick={() => transitionPublicView("home")}
+                    className="btn-ghost btn-sm auth-overview-btn t-press"
+                  >
+                    <IconArrowLeft size={14} />
+                    <span>Overview</span>
+                  </button>
+                </div>
+                <ThemePicker theme={theme} onChange={handleThemeChange} />
+              </header>
 
-              <ElasticSegmentedTabs
-                options={AUTH_MODE_TABS}
-                value={isRegister ? "register" : "login"}
-                onChange={(mode) => {
-                  setIsRegister(mode === "register");
-                  setError("");
-                }}
-                ariaLabel="Authentication mode"
-                fullWidth
-                className="auth-mode-tabs"
-              />
+              <main className="auth-split">
+                <section className="auth-pane">
+                  <div className="auth-form-wrap">
+                    <h1 className="auth-heading">
+                      {isRegister ? "Create an account" : "Sign in to Sceneplot"}
+                    </h1>
+                    <p className="auth-subhead">
+                      {isRegister
+                        ? "Save RPG dialogue graphs, character casts, and branching choices to your account"
+                        : "Open your saved scripts and dialogue graphs"}
+                    </p>
 
-              <form onSubmit={handleAuthSubmit} className="auth-form">
-                <label className="field">
-                  <span className="field-label">Email</span>
-                  <input
-                    type="email"
-                    placeholder="you@studio.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                  />
-                </label>
+                    <ElasticSegmentedTabs
+                      options={AUTH_MODE_TABS}
+                      value={isRegister ? "register" : "login"}
+                      onChange={(mode) => {
+                        setIsRegister(mode === "register");
+                        setError("");
+                      }}
+                      ariaLabel="Authentication mode"
+                      fullWidth
+                      className="auth-mode-tabs"
+                    />
 
-                <label className="field">
-                  <span className="field-label">Password</span>
-                  <input
-                    type="password"
-                    placeholder="Enter password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                  />
-                </label>
+                    <form onSubmit={handleAuthSubmit} className="auth-form">
+                      <label className="field">
+                        <span className="field-label">Email</span>
+                        <input
+                          type="email"
+                          placeholder="you@studio.com"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          required
+                        />
+                      </label>
 
-                {error && <p className="field-error">{error}</p>}
+                      <label className="field">
+                        <span className="field-label">Password</span>
+                        <input
+                          type="password"
+                          placeholder="Enter password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          required
+                        />
+                      </label>
 
-                <MagneticButton type="submit" className="btn-primary auth-submit">
-                  {isRegister ? "Create account" : "Sign in"}
-                </MagneticButton>
-              </form>
+                      {error && <p className="field-error">{error}</p>}
 
-              <div className="auth-secondary-row">
-                <button type="button" onClick={handleGuestMode} className="btn-secondary btn-sm">
-                  Try guest sandbox
-                </button>
-                <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                  No account required to explore
-                </span>
-              </div>
+                      <MagneticButton type="submit" className="btn-primary auth-submit">
+                        {isRegister ? "Create account" : "Sign in"}
+                      </MagneticButton>
+                    </form>
+
+                    <div className="auth-secondary-row">
+                      <button
+                        type="button"
+                        onClick={() => handleGuestMode({ openImmediately: true })}
+                        className="btn-secondary btn-sm"
+                      >
+                        Try guest sandbox
+                      </button>
+                      <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
+                        No account required to explore
+                      </span>
+                    </div>
+                  </div>
+                </section>
+
+                <LoginGraphPreview />
+              </main>
             </div>
-          </section>
-
-          <LoginGraphPreview />
-        </main>
-      </div>
+          )}
+        </div>
+      </>
     );
   }
 
@@ -741,7 +495,7 @@ function App() {
           isGuest={isGuest}
           token={token}
           theme={theme}
-          onThemeChange={setTheme}
+          onThemeChange={handleThemeChange}
           onOpenGuide={() => setGuideOpen(true)}
           onBack={() => setActiveProject(null)}
           onProjectSaved={(updatedProject) => {
@@ -782,7 +536,7 @@ function App() {
             <span>Guide</span>
           </button>
 
-          <ThemePicker theme={theme} onChange={setTheme} />
+          <ThemePicker theme={theme} onChange={handleThemeChange} />
 
           <div className="account-chip" title={isGuest ? "Guest sandbox" : user?.email}>
             <span className="account-avatar">

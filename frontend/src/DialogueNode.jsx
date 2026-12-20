@@ -8,6 +8,7 @@ import {
   IconCornerDownRight,
   IconMapPin,
   IconNote,
+  IconPlus,
   IconSquareStop,
   IconVolume,
 } from "./Icons";
@@ -291,6 +292,25 @@ export default function DialogueNode({ id, data, selected }) {
           position={Position.Right}
           className="node-handle node-handle-source"
         />
+      )}
+
+      {/* Slide-out Quick-Add Connected Scene button (appears outside right border when selected) */}
+      {!isEnding && (
+        <button
+          type="button"
+          className={`nodrag nopan node-quick-add-btn t-press ${selected ? "is-visible" : ""}`.trim()}
+          title="Add connected scene"
+          aria-label="Add connected scene"
+          tabIndex={selected ? 0 : -1}
+          onMouseDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            data.onQuickAddConnected?.(id);
+          }}
+        >
+          <IconPlus size={15} />
+        </button>
       )}
 
       {/* Mindmap Branch Collapse / Expand Bar */}
