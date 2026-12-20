@@ -32,7 +32,62 @@ import {
   IconUsers,
   IconX,
 } from "./Icons";
-import { PanelReveal, RollingNumber, TextSwap } from "./MotionPrimitives";
+import {
+  ElasticSegmentedTabs,
+  ExpandableSearch,
+  HoldToConfirmButton,
+  MorphSaveButton,
+  PanelReveal,
+  RollingNumber,
+  ShimmerHandoff,
+  TextSwap,
+} from "./MotionPrimitives";
+
+function EditorWorkspaceSkeleton() {
+  return (
+    <div className="editor-skeleton-workspace" aria-hidden="true">
+      <div className="editor-skeleton-canvas">
+        <div className="editor-skeleton-graph">
+          <div className="editor-skeleton-node">
+            <div className="editor-skeleton-node-head">
+              <div className="skel-line skel-shimmer" style={{ height: "14px", width: "54%" }} />
+              <div className="skel-line skel-shimmer" style={{ height: "12px", width: "22%" }} />
+            </div>
+            <div className="editor-skeleton-node-body">
+              <div className="skel-line skel-shimmer" style={{ height: "12px", width: "88%" }} />
+              <div className="skel-line skel-shimmer" style={{ height: "12px", width: "74%" }} />
+              <div className="skel-line skel-shimmer" style={{ height: "12px", width: "62%", marginTop: "6px" }} />
+            </div>
+          </div>
+
+          <div className="editor-skeleton-col">
+            {[0, 1].map((idx) => (
+              <div key={idx} className="editor-skeleton-node">
+                <div className="editor-skeleton-node-head">
+                  <div className="skel-line skel-shimmer" style={{ height: "14px", width: idx === 0 ? "46%" : "58%" }} />
+                  <div className="skel-line skel-shimmer" style={{ height: "12px", width: "20%" }} />
+                </div>
+                <div className="editor-skeleton-node-body">
+                  <div className="skel-line skel-shimmer" style={{ height: "12px", width: "84%" }} />
+                  <div className="skel-line skel-shimmer" style={{ height: "12px", width: "66%" }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <aside className="editor-skeleton-inspector">
+        <div className="skel-line skel-shimmer" style={{ height: "18px", width: "44%" }} />
+        <div className="skel-pill skel-shimmer" style={{ height: "38px", width: "100%" }} />
+        <div className="skel-line skel-shimmer" style={{ height: "12px", width: "28%", marginTop: "4px" }} />
+        <div className="skel-pill skel-shimmer" style={{ height: "36px", width: "100%" }} />
+        <div className="skel-line skel-shimmer" style={{ height: "12px", width: "36%", marginTop: "4px" }} />
+        <div className="skel-pill skel-shimmer" style={{ height: "96px", width: "100%" }} />
+      </aside>
+    </div>
+  );
+}
 
 const EDGE_TYPES = [
   { id: "default", label: "Curved" },
@@ -265,6 +320,7 @@ function normalizeNodes(rawNodes) {
 
 export default function StoryEditor({
   project,
+  isLoading = false,
   isGuest,
   token,
   theme,
@@ -285,12 +341,47 @@ export default function StoryEditor({
   );
   const [castOpen, setCastOpen] = useState(false);
   const [rfInstance, setRfInstance] = useState(null);
+  const [hydratedKey, setHydratedKey] = useState(null);
 
   const [selectedNodeId, setSelectedNodeId] = useState(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState(null);
   const [inspectorTab, setInspectorTab] = useState("scene");
   const [imageError, setImageError] = useState("");
   const [saveStatus, setSaveStatus] = useState("");
+  const [savePhase, setSavePhase] = useState("idle");
+  const [canvasQuery, setCanvasQuery] = useState("");
+  const [activeMatchIndex, setActiveMatchIndex] = useState(0);
+
+  const saveResetTimerRef = useRef(null);
+  const wasLoadingRef = useRef(isLoading);
+  const currentLoadKey = `${project.id}-${isLoading ? "loading" : "ready"}`;
+  const isEditorLoading = isLoading || hydratedKey !== currentLoadKey;
+
+  // Sync graph data once when async project fetch completes
+  useEffect(() => {
+    if (wasLoadingRef.current && !isLoading) {
+      const loadedNodes = project.graph_data?.nodes;
+      const loadedHasNodes = loadedNodes?.length > 0;
+      setNodes(normalizeNodes(loadedNodes));
+      setEdges(loadedHasNodes ? project.graph_data?.edges || [] : STARTER_EDGES);
+      setCast(Array.isArray(project.graph_data?.cast) ? project.graph_data.cast : DEFAULT_CAST);
+      requestAnimationFrame(() => {
+        rfInstance?.fitView({ padding: 0.2, duration: 240 });
+      });
+    }
+    wasLoadingRef.current = isLoading;
+  }, [isLoading, project, rfInstance, setNodes, setEdges]);
+
+  // Smooth initial obsidian skeleton -> canvas handoff
+  useEffect(() => {
+    if (isLoading) return;
+    const timer = setTimeout(() => setHydratedKey(currentLoadKey), rfInstance ? 160 : 280);
+    return () => clearTimeout(timer);
+  }, [isLoading, rfInstance, currentLoadKey]);
+
+  useEffect(() => {
+    return () => clearTimeout(saveResetTimerRef.current);
+  }, []);
 
   const inspectorKey = selectedEdgeId
     ? `edge-${selectedEdgeId}`
@@ -438,18 +529,91 @@ export default function StoryEditor({
     [nodes, edges]
   );
 
-  // Inject live cast portraits, colors & collapse metadata without polluting saved JSON
+  // Canvas search: match scene title, lead speaker, beat speakers/lines, location, mood, or tags
+  const normalizedQuery = canvasQuery.trim().toLowerCase();
+  const matchingNodeIds = useMemo(() => {
+    if (!normalizedQuery) return [];
+    return nodes
+      .filter((n) => {
+        const data = n.data || {};
+        const beats = getNodeBeats(data);
+        const haystack = [
+          data.title,
+          data.speaker,
+          getNodeLeadSpeaker(data),
+          data.location,
+          data.mood,
+          ...(Array.isArray(data.tags) ? data.tags : []),
+          ...beats.flatMap((b) => [b.speaker, b.text, b.delivery]),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return haystack.includes(normalizedQuery);
+      })
+      .map((n) => n.id);
+  }, [nodes, normalizedQuery]);
+
+  const matchingIdSet = useMemo(() => new Set(matchingNodeIds), [matchingNodeIds]);
+  const safeMatchIndex =
+    matchingNodeIds.length > 0 ? activeMatchIndex % matchingNodeIds.length : 0;
+  const activeMatchNodeId =
+    matchingNodeIds.length > 0 ? matchingNodeIds[safeMatchIndex] : null;
+
+  const focusNodeOnCanvas = useCallback(
+    (nodeId) => {
+      if (!nodeId || !rfInstance) return;
+      const currentNodes = latestRef.current.nodes || [];
+      const currentHidden = latestRef.current.hiddenNodeIds || new Set();
+      const target = currentNodes.find((n) => n.id === nodeId);
+      if (!target) return;
+      if (currentHidden.has(nodeId)) {
+        setNodes((prev) =>
+          prev.map((n) =>
+            n.data?.collapsed ? { ...n, data: { ...n.data, collapsed: false } } : n
+          )
+        );
+      }
+      const zoom = Math.max(rfInstance.getZoom(), 0.88);
+      rfInstance.setCenter(target.position.x + 160, target.position.y + 90, {
+        zoom,
+        duration: 300,
+      });
+    },
+    [rfInstance, setNodes]
+  );
+
+  useEffect(() => {
+    if (activeMatchNodeId) {
+      focusNodeOnCanvas(activeMatchNodeId);
+    }
+  }, [activeMatchNodeId, normalizedQuery, focusNodeOnCanvas]);
+
+  function handleCycleSearchMatch(delta) {
+    if (matchingNodeIds.length === 0) return;
+    const nextIdx =
+      (safeMatchIndex + delta + matchingNodeIds.length) % matchingNodeIds.length;
+    setActiveMatchIndex(nextIdx);
+    const targetId = matchingNodeIds[nextIdx];
+    focusNodeOnCanvas(targetId);
+    setSelectedNodeId(targetId);
+    setSelectedEdgeId(null);
+  }
+
+  // Inject live cast portraits, colors, search highlights & collapse metadata without polluting saved JSON
   const displayNodes = useMemo(() => {
     const castById = new Map(cast.map((c) => [c.id, c]));
     const castByName = new Map(
       cast.map((c) => [(c.name || "").trim().toLowerCase(), c])
     );
+    const hasSearch = normalizedQuery.length > 0;
 
     return nodes.map((n) => {
       const matchedChar =
         (n.data?.characterId && castById.get(n.data.characterId)) ||
         castByName.get((n.data?.speaker || "").trim().toLowerCase()) ||
         null;
+      const isMatch = hasSearch && matchingIdSet.has(n.id);
 
       return {
         ...n,
@@ -461,10 +625,22 @@ export default function StoryEditor({
           castAvatar: matchedChar?.avatar || "",
           descendantCount: descendantCounts.get(n.id) || 0,
           onToggleCollapse: handleToggleCollapse,
+          searchMatch: isMatch,
+          searchActive: isMatch && n.id === activeMatchNodeId,
+          searchDimmed: hasSearch && !isMatch,
         },
       };
     });
-  }, [nodes, cast, hiddenNodeIds, descendantCounts, handleToggleCollapse]);
+  }, [
+    nodes,
+    cast,
+    hiddenNodeIds,
+    descendantCounts,
+    handleToggleCollapse,
+    normalizedQuery,
+    matchingIdSet,
+    activeMatchNodeId,
+  ]);
 
   const displayEdges = useMemo(
     () =>
@@ -612,36 +788,53 @@ export default function StoryEditor({
   }
 
   async function handleSave() {
+    if (savePhase === "saving") return;
+    clearTimeout(saveResetTimerRef.current);
+
     const updatedGraph = { nodes, edges, cast };
+    setSavePhase("saving");
+    setSaveStatus("Saving...");
+
+    const minTrackBeat = new Promise((resolve) => setTimeout(resolve, 420));
 
     if (isGuest) {
       onProjectSaved({ ...project, graph_data: updatedGraph });
+      await minTrackBeat;
       setSaveStatus("Saved locally (Guest)");
+      setSavePhase("saved");
+      saveResetTimerRef.current = setTimeout(() => setSavePhase("idle"), 1400);
       return;
     }
 
-    setSaveStatus("Saving...");
     try {
-      const updated = await apiRequest(
-        `/projects/${project.id}`,
-        {
-          method: "PUT",
-          body: JSON.stringify({
-            title: project.title,
-            graph_data: updatedGraph,
-          }),
-        },
-        token
-      );
+      const [updated] = await Promise.all([
+        apiRequest(
+          `/projects/${project.id}`,
+          {
+            method: "PUT",
+            body: JSON.stringify({
+              title: project.title,
+              graph_data: updatedGraph,
+            }),
+          },
+          token
+        ),
+        minTrackBeat,
+      ]);
       onProjectSaved(updated);
       setSaveStatus("Saved to cloud");
+      setSavePhase("saved");
+      saveResetTimerRef.current = setTimeout(() => setSavePhase("idle"), 1400);
     } catch (err) {
+      await minTrackBeat;
       setSaveStatus(`Save failed: ${err.message}`);
+      setSavePhase("error");
+      saveResetTimerRef.current = setTimeout(() => setSavePhase("idle"), 1800);
     }
   }
 
-  // Keep latest state in a ref so global keyboard shortcuts never read stale closures
-  latestRef.current = { nodes, edges, handleSave, handleUndo, handleRedo };
+  // Keep latest state in a ref so global keyboard shortcuts and search pan never read stale closures
+  latestRef.current = { nodes, edges, hiddenNodeIds, handleSave, handleUndo, handleRedo };
 
   useEffect(() => {
     function onKeyDown(e) {
@@ -693,6 +886,21 @@ export default function StoryEditor({
         </div>
 
         <div className="editor-header-right">
+          <ExpandableSearch
+            value={canvasQuery}
+            onChange={(nextVal) => {
+              setCanvasQuery(nextVal);
+              setActiveMatchIndex(0);
+            }}
+            placeholder="Find scene or speaker..."
+            ariaLabel="Search scenes or speakers on canvas"
+            matchCount={normalizedQuery ? matchingNodeIds.length : null}
+            activeMatchIndex={safeMatchIndex}
+            onSubmitNext={() => handleCycleSearchMatch(1)}
+            onSubmitPrev={() => handleCycleSearchMatch(-1)}
+            expandedWidth={208}
+          />
+
           <div className="editor-btn-group">
             <button
               type="button"
@@ -742,18 +950,22 @@ export default function StoryEditor({
             <IconPlus />
             <span>Add node</span>
           </button>
-          <button
-            type="button"
+          <MorphSaveButton
+            status={savePhase}
             onClick={handleSave}
-            className="btn-primary btn-sm t-press"
+            idleLabel="Save story"
+            savedLabel="Saved"
             title="Save story (Ctrl+S)"
-          >
-            Save story
-          </button>
+          />
         </div>
       </header>
 
       {/* Workspace: Canvas + Right Inspector */}
+      <ShimmerHandoff
+        loading={isEditorLoading}
+        skeleton={<EditorWorkspaceSkeleton />}
+        className="t-shimmer-handoff--editor"
+      >
       <div className="editor-workspace">
         <div className="editor-canvas-wrap">
           <ReactFlow
@@ -974,39 +1186,37 @@ export default function StoryEditor({
             <>
               <div className="inspector-head">
                 <h3 className="inspector-title">Node inspector</h3>
-                <button
-                  type="button"
-                  onClick={handleDeleteNode}
-                  className="btn-danger btn-sm"
+                <HoldToConfirmButton
+                  onConfirm={handleDeleteNode}
+                  className="btn-sm"
+                  holdingLabel="Hold to delete..."
+                  title="Press and hold to delete node"
+                  ariaLabel="Hold to delete node"
                 >
                   Delete node
-                </button>
+                </HoldToConfirmButton>
               </div>
 
               {/* Inspector Mode Tabs */}
-              <div className="inspector-tabs">
-                <button
-                  type="button"
-                  className={`inspector-tab ${inspectorTab === "scene" ? "active" : ""}`}
-                  onClick={() => setInspectorTab("scene")}
-                >
-                  Script ({getNodeBeats(selectedNode.data).length})
-                </button>
-                <button
-                  type="button"
-                  className={`inspector-tab ${inspectorTab === "media" ? "active" : ""}`}
-                  onClick={() => setInspectorTab("media")}
-                >
-                  Media
-                </button>
-                <button
-                  type="button"
-                  className={`inspector-tab ${inspectorTab === "choices" ? "active" : ""}`}
-                  onClick={() => setInspectorTab("choices")}
-                >
-                  Choices ({(selectedNode.data.choices || []).length})
-                </button>
-              </div>
+              <ElasticSegmentedTabs
+                options={[
+                  {
+                    id: "scene",
+                    label: "Script",
+                    badge: getNodeBeats(selectedNode.data).length,
+                  },
+                  { id: "media", label: "Media" },
+                  {
+                    id: "choices",
+                    label: "Choices",
+                    badge: (selectedNode.data.choices || []).length,
+                  },
+                ]}
+                value={inspectorTab}
+                onChange={setInspectorTab}
+                ariaLabel="Inspector sections"
+                fullWidth
+              />
 
               {/* TAB 1: SCENE & DIALOGUE */}
               {inspectorTab === "scene" && (
@@ -1240,6 +1450,7 @@ export default function StoryEditor({
           </PanelReveal>
         </aside>
       </div>
+      </ShimmerHandoff>
 
       <CastModal
         open={castOpen}

@@ -288,3 +288,12 @@ export function IconRotateCcw({ size = 14 }) {
     </IconBase>
   );
 }
+
+export function IconSearch({ size = 15 }) {
+  return (
+    <IconBase size={size}>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </IconBase>
+  );
+}

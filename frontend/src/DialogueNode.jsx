@@ -50,6 +50,9 @@ export default function DialogueNode({ id, data, selected }) {
     "has-sheen",
     selected ? "is-selected" : "",
     isCollapsed && hasChildren ? "is-collapsed-stack" : "",
+    data.searchMatch ? "is-search-match" : "",
+    data.searchActive ? "is-search-active" : "",
+    data.searchDimmed ? "is-search-dimmed" : "",
   ]
     .filter(Boolean)
     .join(" ");

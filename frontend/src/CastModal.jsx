@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { compressImageToDataUrl } from "./imageUtils";
 import { IconPlus, IconUpload, IconX } from "./Icons";
+import { HoldToConfirmButton } from "./MotionPrimitives";
 import { useAnimatedPresence } from "./motionUtils";
 
 const ROLE_OPTIONS = ["Protagonist", "Companion", "Antagonist", "NPC", "Narrator"];
@@ -263,17 +264,19 @@ export default function CastModal({ open = true, cast, onClose, onAddCharacter, 
                 </label>
 
                 <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "auto" }}>
-                  <button
-                    type="button"
-                    className="btn-danger btn-sm"
-                    onClick={() => {
+                  <HoldToConfirmButton
+                    className="btn-sm"
+                    holdingLabel="Hold to delete..."
+                    title={`Press and hold to delete ${activeChar.name || "character"}`}
+                    ariaLabel={`Hold to delete ${activeChar.name || "character"}`}
+                    onConfirm={() => {
                       onDeleteCharacter(activeChar.id);
                       const remaining = cast.filter((c) => c.id !== activeChar.id);
                       setSelectedId(remaining[0]?.id || null);
                     }}
                   >
                     Delete character
-                  </button>
+                  </HoldToConfirmButton>
                 </div>
               </>
             )}

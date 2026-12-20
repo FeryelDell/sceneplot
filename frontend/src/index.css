@@ -121,6 +121,13 @@
   /* Tabs sliding */
   --tabs-dur: 250ms;
   --tabs-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Skeleton loader and reveal */
+  --reveal-dur: 400ms;
+  --reveal-blur: 2px;
+  --reveal-ease: ease-in-out;
+  /* Hold to confirm */
+  --hold-dur: 750ms;
+  --hold-drain-dur: 180ms;
   /* Subtle number change */
   --subtle-dur: 455ms;
   --subtle-distance: 0.14em;
@@ -1695,6 +1702,27 @@ input:focus, textarea:focus, select:focus {
 
 .story-node.is-collapsed-stack {
   box-shadow: var(--card-shadow), 4px 4px 0 0 var(--bg-canvas), 4px 4px 0 1px var(--border-strong);
+}
+
+.story-node.is-search-match {
+  border-color: var(--accent, #E0B152);
+  box-shadow: var(--card-shadow), 0 0 0 1px var(--accent, #E0B152);
+}
+
+.story-node.is-search-active {
+  border-color: var(--accent, #E0B152);
+  box-shadow:
+    var(--card-shadow),
+    0 0 0 2px var(--accent, #E0B152),
+    0 0 24px rgba(224, 177, 82, 0.28);
+}
+
+.story-node.is-search-dimmed {
+  opacity: 0.34;
+}
+
+.story-node.is-search-dimmed:hover {
+  opacity: 0.72;
 }
 
 [data-theme="blueprint"] .story-node {
@@ -3443,5 +3471,884 @@ input:focus, textarea:focus, select:focus {
 
   .manual-flow-wires {
     display: none;
+  }
+}
+
+/* === STUDIO MICRO-INTERACTIONS (6 PRIMITIVES) === */
+
+/* 1. HoldToConfirmButton (Delete safety) */
+.t-hold-btn {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  isolation: isolate;
+}
+
+.t-hold-fill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--danger, #D64B5A);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform var(--hold-drain-dur, 180ms) var(--ease-out);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.t-hold-btn.is-holding {
+  border-color: var(--danger, #D64B5A);
+  background: var(--danger-soft);
+  color: #F2EFE9;
+}
+
+.t-hold-btn.is-holding .t-hold-fill {
+  transform: scaleX(1);
+  transition: transform var(--hold-dur, 750ms) linear;
+}
+
+.t-hold-label-stack {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+}
+
+.t-hold-label {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+  transition: opacity 140ms var(--ease-smooth-out);
+}
+
+.t-hold-label--active {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.t-hold-btn.is-holding .t-hold-label--idle {
+  opacity: 0;
+}
+
+.t-hold-btn.is-holding .t-hold-label--active {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-hold-fill,
+  .t-hold-btn.is-holding .t-hold-fill,
+  .t-hold-label {
+    transition: none !important;
+  }
+}
+
+/* 2. MorphSaveButton (Button -> 6px Amber Track -> Sage Teal Saved) */
+.t-morph-save-wrap {
+  width: 112px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.t-morph-save-btn {
+  position: relative;
+  width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  transition:
+    height 240ms var(--ease-smooth-out),
+    border-radius 240ms var(--ease-smooth-out),
+    padding 240ms var(--ease-smooth-out),
+    background-color 220ms var(--ease-smooth-out),
+    border-color 220ms var(--ease-smooth-out),
+    color 220ms var(--ease-smooth-out),
+    box-shadow 220ms var(--ease-smooth-out),
+    scale var(--press-release) var(--press-ease);
+}
+
+.t-morph-save-btn[data-state="saving"] {
+  height: 6px;
+  padding: 0;
+  border-radius: 999px;
+  background: rgba(224, 177, 82, 0.2);
+  border-color: rgba(224, 177, 82, 0.5);
+  box-shadow: 0 0 12px rgba(224, 177, 82, 0.22);
+  opacity: 1;
+  cursor: wait;
+}
+
+.t-morph-save-btn[data-state="saved"] {
+  height: 32px;
+  background: var(--choice, #4EA89B);
+  border-color: transparent;
+  color: #0B0F16;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 0 16px rgba(78, 168, 155, 0.26);
+}
+
+.t-morph-save-btn[data-state="saved"]:hover:not(:disabled) {
+  background: var(--choice, #4EA89B);
+  color: #0B0F16;
+}
+
+.t-morph-save-btn[data-state="error"] {
+  height: 32px;
+  background: var(--danger-soft);
+  border-color: var(--danger, #D64B5A);
+  color: var(--danger, #D64B5A);
+}
+
+.t-morph-save-btn[data-state="error"]:hover:not(:disabled) {
+  background: var(--danger-soft);
+  border-color: var(--danger, #D64B5A);
+  color: var(--danger, #D64B5A);
+}
+
+.t-morph-track {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity 160ms var(--ease-smooth-out);
+}
+
+.t-morph-save-btn[data-state="saving"] .t-morph-track {
+  opacity: 1;
+}
+
+.t-morph-track-fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--accent, #E0B152) 45%,
+    #F4D084 65%,
+    var(--accent, #E0B152) 100%
+  );
+  transform-origin: left center;
+  animation: t-morph-track-sweep 0.85s var(--ease-in-out) infinite;
+  will-change: transform;
+}
+
+@keyframes t-morph-track-sweep {
+  0% {
+    transform: translateX(-100%) scaleX(0.45);
+  }
+  55% {
+    transform: translateX(10%) scaleX(0.85);
+  }
+  100% {
+    transform: translateX(115%) scaleX(0.45);
+  }
+}
+
+.t-morph-content {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition:
+    opacity 150ms var(--ease-smooth-out),
+    transform 180ms var(--ease-smooth-out);
+}
+
+.t-morph-save-btn[data-state="saving"] .t-morph-content {
+  opacity: 0;
+  transform: scale(0.88);
+  pointer-events: none;
+}
+
+.t-morph-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: t-morph-check-pop 280ms var(--ease-bounce) both;
+}
+
+@keyframes t-morph-check-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-morph-save-btn,
+  .t-morph-track,
+  .t-morph-content {
+    transition: none !important;
+  }
+  .t-morph-track-fill,
+  .t-morph-check {
+    animation: none !important;
+    transform: none !important;
+  }
+  .t-morph-save-btn[data-state="saving"] .t-morph-track-fill {
+    background: var(--accent, #E0B152);
+  }
+}
+
+/* 3. ElasticSegmentedTabs (Asymmetric leading 180ms / trailing 260ms + 35ms delay) */
+.t-elastic-tabs {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  isolation: isolate;
+}
+
+.t-elastic-tabs.is-full {
+  display: flex;
+  width: 100%;
+}
+
+.t-elastic-indicator {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  right: 3px;
+  opacity: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: calc(var(--radius-card) - 3px);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 2px 10px rgba(0, 0, 0, 0.28);
+  will-change: left, right;
+}
+
+.t-elastic-indicator[data-dir="right"] {
+  transition:
+    right 180ms var(--ease-smooth-out) 0ms,
+    left 260ms var(--ease-smooth-out) 35ms;
+}
+
+.t-elastic-indicator[data-dir="left"] {
+  transition:
+    left 180ms var(--ease-smooth-out) 0ms,
+    right 260ms var(--ease-smooth-out) 35ms;
+}
+
+.t-elastic-tab {
+  position: relative;
+  z-index: 1;
+  height: 32px;
+  padding: 0 12px;
+  gap: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: calc(var(--radius-card) - 3px);
+  transition: color 180ms var(--ease-smooth-out);
+}
+
+.t-elastic-tabs.is-full .t-elastic-tab {
+  flex: 1;
+  min-width: 0;
+}
+
+.t-elastic-tab:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-main);
+}
+
+.t-elastic-tab.is-active {
+  color: var(--text-main);
+}
+
+.t-elastic-tab-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.t-elastic-tab.is-active .t-elastic-tab-badge {
+  color: var(--accent, #E0B152);
+}
+
+.t-elastic-tabs--sm {
+  padding: 2px;
+  border-radius: var(--radius-control);
+}
+
+.t-elastic-tabs--sm .t-elastic-indicator {
+  top: 2px;
+  bottom: 2px;
+  border-radius: calc(var(--radius-control) - 2px);
+}
+
+.t-elastic-tabs--sm .t-elastic-tab {
+  height: 26px;
+  padding: 0 6px;
+  font-size: 11px;
+  border-radius: calc(var(--radius-control) - 2px);
+}
+
+.auth-mode-tabs {
+  margin-bottom: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-elastic-indicator,
+  .t-elastic-indicator[data-dir="right"],
+  .t-elastic-indicator[data-dir="left"],
+  .t-elastic-tab {
+    transition: none !important;
+  }
+}
+
+/* 4. ExpandableSearch (32px icon -> unrolled input) */
+.t-expand-search {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  flex-shrink: 0;
+  transition:
+    width 260ms var(--ease-smooth-out),
+    border-color 180ms var(--ease-smooth-out),
+    background-color 180ms var(--ease-smooth-out),
+    box-shadow 180ms var(--ease-smooth-out);
+}
+
+.t-expand-search:hover {
+  border-color: var(--border-strong);
+}
+
+.t-expand-search.is-open {
+  width: var(--search-expanded-w, 220px);
+  background: var(--surface-input);
+  border-color: var(--border-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.t-expand-search:focus-within {
+  border-color: var(--accent, #E0B152);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.t-expand-search-trigger {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.t-expand-search-trigger:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-main);
+}
+
+.t-expand-search.is-open .t-expand-search-trigger {
+  color: var(--accent, #E0B152);
+}
+
+.t-expand-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 13px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms var(--ease-smooth-out);
+}
+
+.t-expand-search-input:focus {
+  outline: none;
+  border-color: transparent;
+}
+
+.t-expand-search.is-open .t-expand-search-input {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.t-expand-search-count {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--accent, #E0B152);
+  padding: 0 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.t-expand-search-count.is-empty {
+  color: var(--text-muted);
+}
+
+.t-expand-search-clear {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  margin-right: 3px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.t-expand-search-clear:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: transparent;
+  color: var(--text-main);
+}
+
+.workspace-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 100%;
+}
+
+.workspace-header-actions .create-bar {
+  width: min(380px, 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-expand-search,
+  .t-expand-search-input {
+    transition: none !important;
+  }
+}
+
+/* 5. ShimmerHandoff (Obsidian diagonal shimmer -> crossfade reveal) */
+.t-shimmer-handoff {
+  position: relative;
+}
+
+.t-shimmer-handoff--editor {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.t-shimmer-handoff--editor > .t-shimmer-layer,
+.t-shimmer-handoff--editor > .t-shimmer-content {
+  flex: 1;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.t-shimmer-layer {
+  opacity: 1;
+  filter: blur(0);
+  transition:
+    opacity var(--reveal-dur) var(--reveal-ease),
+    filter var(--reveal-dur) var(--reveal-ease);
+  will-change: opacity, filter;
+}
+
+.t-shimmer-layer.is-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.t-shimmer-handoff.is-revealed .t-shimmer-layer {
+  opacity: 0;
+  filter: blur(var(--reveal-blur));
+}
+
+.t-shimmer-content {
+  opacity: 0;
+  filter: blur(var(--reveal-blur));
+  pointer-events: none;
+  transition:
+    opacity var(--reveal-dur) var(--reveal-ease),
+    filter var(--reveal-dur) var(--reveal-ease);
+  will-change: opacity, filter;
+}
+
+.t-shimmer-handoff.is-loading .t-shimmer-content {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.t-shimmer-handoff.is-revealed .t-shimmer-content {
+  opacity: 1;
+  filter: blur(0);
+  pointer-events: auto;
+}
+
+/* Obsidian diagonal light sweep surface */
+.skel-shimmer {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-surface);
+}
+
+.skel-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(242, 239, 233, 0.045) 44%,
+    rgba(224, 177, 82, 0.07) 50%,
+    rgba(242, 239, 233, 0.04) 56%,
+    transparent 80%
+  );
+  transform: translateX(-100%);
+  animation: t-skel-sweep 1.65s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+@keyframes t-skel-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.skel-line {
+  border-radius: var(--radius-xs);
+  background: var(--bg-hover);
+}
+
+.skel-pill {
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+
+.skel-project-card {
+  pointer-events: none;
+}
+
+.skel-project-art {
+  height: 112px;
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(var(--dot-color) 1px, transparent 1px);
+  background-size: 16px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+.skel-mini-node {
+  width: 52px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.skel-project-body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.skel-project-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+/* StoryEditor initial load obsidian skeleton */
+.editor-skeleton-workspace {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-canvas);
+}
+
+.editor-skeleton-canvas {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(var(--dot-color) 1.25px, transparent 1.25px);
+  background-size: 24px 24px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+}
+
+.editor-skeleton-graph {
+  display: flex;
+  align-items: center;
+  gap: 48px;
+  max-width: 100%;
+}
+
+.editor-skeleton-col {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.editor-skeleton-node {
+  width: 288px;
+  background: var(--node-bg);
+  border: 1px solid var(--node-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+}
+
+.editor-skeleton-node-head {
+  padding: 12px 16px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.editor-skeleton-node-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.editor-skeleton-inspector {
+  width: 344px;
+  flex-shrink: 0;
+  background: var(--bg-panel);
+  border-left: 1px solid var(--border);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (max-width: 960px) {
+  .editor-skeleton-col {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-shimmer-layer,
+  .t-shimmer-content {
+    transition: none !important;
+    filter: none !important;
+  }
+  .skel-shimmer::after {
+    animation: none !important;
+    display: none;
+  }
+}
+
+/* 6a. SquashToggle (Squash-and-stretch pill switch) */
+.t-squash-control {
+  height: 36px;
+  padding: 0 8px 0 12px;
+  gap: 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--float-shadow);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.t-squash-control.is-on {
+  border-color: var(--accent, #E0B152);
+  color: var(--accent, #E0B152);
+  background: var(--accent-soft);
+}
+
+.t-squash-label {
+  white-space: nowrap;
+}
+
+.t-squash-track {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  transition:
+    background-color 220ms var(--ease-smooth-out),
+    border-color 220ms var(--ease-smooth-out);
+}
+
+.t-squash-control[data-on="true"] .t-squash-track {
+  background: var(--accent, #E0B152);
+  border-color: var(--accent, #E0B152);
+}
+
+.t-squash-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--text-main);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  transform: translateX(0) scaleX(1) scaleY(1);
+  transform-origin: center;
+  will-change: transform;
+  transition: background-color 180ms var(--ease-smooth-out);
+}
+
+.t-squash-control[data-on="true"] .t-squash-thumb {
+  background: var(--primary-text, #0F131A);
+  transform: translateX(16px) scaleX(1) scaleY(1);
+}
+
+.t-squash-control.is-init[data-on="true"] .t-squash-thumb {
+  animation: t-squash-on 320ms var(--ease-smooth-out) both;
+}
+
+.t-squash-control.is-init[data-on="false"] .t-squash-thumb {
+  animation: t-squash-off 320ms var(--ease-smooth-out) both;
+}
+
+@keyframes t-squash-on {
+  0% {
+    transform: translateX(0) scaleX(1) scaleY(1);
+  }
+  38% {
+    transform: translateX(5px) scaleX(1.38) scaleY(0.86);
+  }
+  72% {
+    transform: translateX(17px) scaleX(0.92) scaleY(1.05);
+  }
+  100% {
+    transform: translateX(16px) scaleX(1) scaleY(1);
+  }
+}
+
+@keyframes t-squash-off {
+  0% {
+    transform: translateX(16px) scaleX(1) scaleY(1);
+  }
+  38% {
+    transform: translateX(11px) scaleX(1.38) scaleY(0.86);
+  }
+  72% {
+    transform: translateX(-1px) scaleX(0.92) scaleY(1.05);
+  }
+  100% {
+    transform: translateX(0) scaleX(1) scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-squash-track,
+  .t-squash-thumb {
+    transition: none !important;
+  }
+  .t-squash-control.is-init[data-on="true"] .t-squash-thumb,
+  .t-squash-control.is-init[data-on="false"] .t-squash-thumb {
+    animation: none !important;
+  }
+}
+
+/* 6b. MagneticButton (Restrained max 4px button / 6px total label parallax — primary CTAs only) */
+.t-magnetic-btn {
+  --mag-x: 0px;
+  --mag-y: 0px;
+  --mag-lx: 0px;
+  --mag-ly: 0px;
+  transform: translate3d(var(--mag-x), var(--mag-y), 0);
+  will-change: transform;
+  transition:
+    transform 320ms var(--ease-smooth-out),
+    scale var(--press-release) var(--press-ease),
+    background-color var(--press-hover-out) var(--ease-smooth-out),
+    border-color var(--press-hover-out) var(--ease-smooth-out),
+    color var(--press-hover-out) var(--ease-smooth-out),
+    box-shadow var(--press-hover-out) var(--ease-smooth-out);
+}
+
+.t-magnetic-btn.is-magnetic-active {
+  transition:
+    transform 100ms var(--ease-smooth-out),
+    scale var(--press-release) var(--press-ease),
+    background-color var(--press-hover-in) var(--ease-smooth-out),
+    border-color var(--press-hover-in) var(--ease-smooth-out),
+    color var(--press-hover-in) var(--ease-smooth-out),
+    box-shadow var(--press-hover-in) var(--ease-smooth-out);
+}
+
+.t-magnetic-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transform: translate3d(var(--mag-lx), var(--mag-ly), 0);
+  will-change: transform;
+  transition: transform 320ms var(--ease-smooth-out);
+}
+
+.t-magnetic-btn.is-magnetic-active .t-magnetic-label {
+  transition: transform 100ms var(--ease-smooth-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-magnetic-btn,
+  .t-magnetic-btn.is-magnetic-active,
+  .t-magnetic-label,
+  .t-magnetic-btn.is-magnetic-active .t-magnetic-label {
+    transform: none !important;
+    transition: none !important;
   }
 }

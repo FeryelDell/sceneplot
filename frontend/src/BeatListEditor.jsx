@@ -1,6 +1,21 @@
 import { useEffect, useState } from "react";
 import { BEAT_TYPES, BEAT_TYPE_MAP, createBeat, findCastForBeat } from "./beatUtils";
 import { IconArrowDown, IconArrowUp, IconPlus, IconX } from "./Icons";
+import { ElasticSegmentedTabs } from "./MotionPrimitives";
+
+const BEAT_TAB_LABELS = {
+  dialogue: "Dialogue",
+  thought: "Thought",
+  action: "Action",
+  sfx: "SFX",
+  ui: "UI",
+};
+
+const BEAT_TAB_OPTIONS = BEAT_TYPES.map((t) => ({
+  id: t.id,
+  label: BEAT_TAB_LABELS[t.id] || t.label,
+  title: t.label,
+}));
 
 const PLACEHOLDERS = {
   dialogue: "Spoken line of dialogue",
@@ -141,21 +156,14 @@ export default function BeatListEditor({ beats, cast, onChangeBeats, onOpenCast 
                 {isExpanded && (
                   <div className="beat-editor-body">
                     {/* Beat Type Selector */}
-                    <div className="beat-type-row">
-                      {BEAT_TYPES.map((t) => {
-                        const active = beat.type === t.id;
-                        return (
-                          <button
-                            key={t.id}
-                            type="button"
-                            onClick={() => handleUpdate(beat.id, { type: t.id })}
-                            className={`beat-type-btn ${active ? "is-active" : ""}`}
-                          >
-                            {t.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <ElasticSegmentedTabs
+                      options={BEAT_TAB_OPTIONS}
+                      value={beat.type}
+                      onChange={(nextType) => handleUpdate(beat.id, { type: nextType })}
+                      ariaLabel="Beat type"
+                      size="sm"
+                      fullWidth
+                    />
 
                     {/* Speaker + Cast Picker (for Dialogue / Thought / UI) */}
                     {meta.needsSpeaker && (
