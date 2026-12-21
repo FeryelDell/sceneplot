@@ -1,3 +1,4 @@
+import { memo } from "react";
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -5,8 +6,9 @@ import {
   getSmoothStepPath,
   getStraightPath,
 } from "@xyflow/react";
+import { useEditorCanvas } from "./EditorCanvasContext";
 
-export default function CustomEdge({
+function CustomEdge({
   id,
   sourceX,
   sourceY,
@@ -22,6 +24,7 @@ export default function CustomEdge({
   type,
   style,
 }) {
+  const { onSelectEdge, onInsertReroute } = useEditorCanvas();
   const shape = type || "default";
   const pathParams = {
     sourceX,
@@ -70,6 +73,11 @@ export default function CustomEdge({
         "--wire-color": strokeColor,
         "--wire-glow": glowColor,
       }}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        (onInsertReroute || data?.onInsertReroute)?.(id, e);
+      }}
     >
       {/* Subtle under-glow path visible on hover & selected */}
       <path
@@ -108,7 +116,7 @@ export default function CustomEdge({
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
-              data?.onSelectEdge?.(id);
+              (onSelectEdge || data?.onSelectEdge)?.(id);
             }}
             title={`Select wire: ${trimmedLabel}`}
           >
@@ -120,3 +128,5 @@ export default function CustomEdge({
     </g>
   );
 }
+
+export default memo(CustomEdge);

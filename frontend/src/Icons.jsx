@@ -440,3 +440,15 @@ export function IconCopy({ size = 16 }) {
     </IconBase>
   );
 }
+
+export function IconFileImport({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M14 2H6a2 2 0 0 0-2 2v5" />
+      <path d="M14 2v6h6" />
+      <path d="M20 8v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3" />
+      <path d="M2 13h10" />
+      <path d="m9 10 3 3-3 3" />
+    </IconBase>
+  );
+}

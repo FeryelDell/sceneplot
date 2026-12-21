@@ -647,23 +647,28 @@ export default function BackstageStage({ variant = "hero" }) {
           <NodeSilhouetteChrome kind="dialogue" selected={sourceSelected} isAngry={false} />
 
           <div className="scene-node-content">
-            <div className="node-header stage-card-head">
-              <div className="stage-card-title-group">
-                <span className="stage-card-title">Basement Stairs</span>
-                <span className="stage-act-pill">Act I</span>
+            <div className="node-header node-header--stacked stage-card-head">
+              <div className="node-header-top">
+                <div className="stage-card-title-group">
+                  <span className="stage-card-title">Basement Stairs</span>
+                  <span className="stage-act-pill">Act I</span>
+                </div>
+                <span className="stage-card-meta-group">
+                  <span className="node-kind-cue">
+                    <span className="node-kind-glyph" style={{ color: "var(--kind-dialogue)" }}>
+                      <NodeKindGlyph kind="dialogue" size={13} />
+                    </span>
+                    <span>Dialogue</span>
+                  </span>
+                </span>
               </div>
-              <span className="stage-card-meta-group">
+              <div className="node-header-sub">
+                <span className="node-subtitle">2 lines</span>
                 <span className="node-mood-pill has-mood-color">
                   <MoodGlyph mood="mysterious" />
                   <span>Mysterious</span>
                 </span>
-                <span className="node-kind-cue">
-                  <span className="node-kind-glyph" style={{ color: "var(--kind-dialogue)" }}>
-                    <NodeKindGlyph kind="dialogue" size={13} />
-                  </span>
-                  <span>Dialogue</span>
-                </span>
-              </span>
+              </div>
             </div>
 
             <div className="stage-card-body">

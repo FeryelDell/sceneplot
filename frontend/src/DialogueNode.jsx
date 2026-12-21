@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Handle, Position, useUpdateNodeInternals } from "@xyflow/react";
 import { BEAT_TYPE_MAP, findCastForBeat, getNodeBeats, getNodeLeadSpeaker } from "./beatUtils";
+import { useEditorCanvas } from "./EditorCanvasContext";
 import {
   IconChevronDown,
   IconChevronRight,
@@ -158,7 +159,7 @@ export function MoodGlyph({ mood }) {
  * Rendered strictly inside .scene-node-shell (z-index: 0, pointer-events: none),
  * with all artistic textures masked toward inner corners and edges so center script text maintains >= 7:1 contrast.
  */
-export function NodeMoodAtmosphere({ mood }) {
+export const NodeMoodAtmosphere = memo(function NodeMoodAtmosphere({ mood }) {
   const uid = useId().replace(/:/g, "");
 
   if (!mood || mood === "neutral" || !MOOD_COLORS[mood]) {
@@ -300,42 +301,26 @@ export function NodeMoodAtmosphere({ mood }) {
             />
           </svg>
 
-          {/* 6 glowing ember sparks drifting upward along inner margins */}
+          {/* 4 glowing ember sparks drifting upward along inner margins */}
           <span className="mood-ember-spark mood-ember-spark--1" />
           <span className="mood-ember-spark mood-ember-spark--2" />
           <span className="mood-ember-spark mood-ember-spark--3" />
           <span className="mood-ember-spark mood-ember-spark--4" />
-          <span className="mood-ember-spark mood-ember-spark--5" />
-          <span className="mood-ember-spark mood-ember-spark--6" />
         </>
       )}
 
       {mood === "melancholic" && (
         <>
-          {/* Subtle watery corner condensation glow & raindrop beads */}
-          <span className="mood-rain-condensation mood-rain-condensation--tr" />
-          <span className="mood-rain-condensation mood-rain-condensation--bl" />
-          {/* Clearly visible falling diagonal rain streaks along top & side glass edges */}
+          {/* 5 crisp falling diagonal rain streaks (3 TR, 2 BL) + corner wash */}
           <div className="mood-rain-field mood-rain-field--tr">
             <span className="mood-rain-streak mood-rain-streak--1" />
             <span className="mood-rain-streak mood-rain-streak--2" />
-            <span className="mood-rain-streak mood-rain-streak--3" />
             <span className="mood-rain-streak mood-rain-streak--4" />
-            <span className="mood-rain-streak mood-rain-streak--8" />
-            <span className="mood-rain-streak mood-rain-streak--9" />
           </div>
           <div className="mood-rain-field mood-rain-field--bl">
             <span className="mood-rain-streak mood-rain-streak--5" />
-            <span className="mood-rain-streak mood-rain-streak--6" />
             <span className="mood-rain-streak mood-rain-streak--7" />
-            <span className="mood-rain-streak mood-rain-streak--10" />
-            <span className="mood-rain-streak mood-rain-streak--11" />
           </div>
-          {/* Tiny glistening glass condensation beads */}
-          <span className="mood-rain-bead mood-rain-bead--1" />
-          <span className="mood-rain-bead mood-rain-bead--2" />
-          <span className="mood-rain-bead mood-rain-bead--3" />
-          <span className="mood-rain-bead mood-rain-bead--4" />
         </>
       )}
 
@@ -395,32 +380,25 @@ export function NodeMoodAtmosphere({ mood }) {
 
       {mood === "mysterious" && (
         <>
-          {/* Rich drifting deep-violet corner nebula mist clouds */}
+          {/* 2 drifting deep-violet corner nebula mist clouds */}
           <span className="mood-nebula-mist mood-nebula-mist--tr" />
           <span className="mood-nebula-mist mood-nebula-mist--bl" />
-          <span className="mood-nebula-mist mood-nebula-mist--core" />
-          {/* Brighter pinpoint pale-violet starlight dust motes gleaming in the corners */}
+          {/* 4 pinpoint pale-violet starlight dust motes gleaming in the corners */}
           <span className="mood-star-mote mood-star-mote--1" />
           <span className="mood-star-mote mood-star-mote--2" />
-          <span className="mood-star-mote mood-star-mote--3" />
           <span className="mood-star-mote mood-star-mote--4" />
           <span className="mood-star-mote mood-star-mote--5" />
-          <span className="mood-star-mote mood-star-mote--6" />
-          <span className="mood-star-mote mood-star-mote--7" />
         </>
       )}
 
       {mood === "hopeful" && (
         <>
-          {/* Strengthened warm emerald-gold angled dawn light shafts from top-left corner */}
+          {/* Warm emerald-gold angled dawn light shaft from top-left corner */}
           <span className="mood-hopeful-shaft" />
-          <span className="mood-hopeful-shaft mood-hopeful-shaft--secondary" />
-          {/* 5 warm slow-rising light motes */}
+          {/* 3 warm slow-rising light motes */}
           <span className="mood-hopeful-mote mood-hopeful-mote--1" />
           <span className="mood-hopeful-mote mood-hopeful-mote--2" />
           <span className="mood-hopeful-mote mood-hopeful-mote--3" />
-          <span className="mood-hopeful-mote mood-hopeful-mote--4" />
-          <span className="mood-hopeful-mote mood-hopeful-mote--5" />
         </>
       )}
 
@@ -505,7 +483,7 @@ export function NodeMoodAtmosphere({ mood }) {
       <span className="node-mood-scrim" />
     </div>
   );
-}
+});
 
 /**
  * Razor-sharp pixel-matched SVG chamfer border + angled chevron ticks for Action nodes.
@@ -673,8 +651,19 @@ export function NodeSilhouetteChrome({ kind, selected, isAngry, actionDims }) {
   );
 }
 
-export default function DialogueNode({ id, data, selected }) {
+function DialogueNode({ id, data, selected }) {
   const updateNodeInternals = useUpdateNodeInternals();
+  const {
+    cast,
+    castById,
+    castByName,
+    descendantCounts,
+    searchMatchSet,
+    activeMatchNodeId,
+    hasSearch,
+    onToggleCollapse,
+    onQuickAddConnected,
+  } = useEditorCanvas();
   const rootRef = useRef(null);
   const [showAllBeats, setShowAllBeats] = useState(false);
   const [hoveredPort, setHoveredPort] = useState(null);
@@ -707,7 +696,14 @@ export default function DialogueNode({ id, data, selected }) {
   const beats = getNodeBeats(data);
   const visibleBeats = showAllBeats ? beats : beats.slice(0, PREVIEW_LIMIT);
   const hiddenBeatCount = Math.max(0, beats.length - PREVIEW_LIMIT);
-  const castList = data._cast || [];
+  const castList = cast.length > 0 ? cast : data._cast || [];
+
+  const matchedChar =
+    (data.characterId && castById.get(data.characterId)) ||
+    castByName.get((data.speaker || "").trim().toLowerCase()) ||
+    null;
+  const castColor = matchedChar?.color || data.castColor || "";
+  const castAvatar = matchedChar?.avatar || data.castAvatar || "";
 
   const choices = data.choices || [];
   const tags = data.tags || [];
@@ -717,9 +713,12 @@ export default function DialogueNode({ id, data, selected }) {
   const moodColor = MOOD_COLORS[moodKey] || "";
   const isEnding = kindKey === "ending";
   const isCollapsed = Boolean(data.collapsed);
-  const descendantCount = data.descendantCount || 0;
+  const descendantCount = descendantCounts.get(id) ?? data.descendantCount ?? 0;
   const hasChildren = descendantCount > 0;
   const leadSpeaker = getNodeLeadSpeaker(data);
+  const isSearchMatch = hasSearch && searchMatchSet.has(id);
+  const isSearchActive = isSearchMatch && id === activeMatchNodeId;
+  const isSearchDimmed = hasSearch && !isSearchMatch;
 
   // Measure Action node box strictly when kind === "action" so diagonal SVG border stays razor-sharp at any height
   useLayoutEffect(() => {
@@ -750,9 +749,9 @@ export default function DialogueNode({ id, data, selected }) {
     "has-sheen",
     selected ? "is-selected" : "",
     isCollapsed && hasChildren ? "is-collapsed-stack" : "",
-    data.searchMatch ? "is-search-match" : "",
-    data.searchActive ? "is-search-active" : "",
-    data.searchDimmed ? "is-search-dimmed" : "",
+    isSearchMatch ? "is-search-match" : "",
+    isSearchActive ? "is-search-active" : "",
+    isSearchDimmed ? "is-search-dimmed" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -812,56 +811,69 @@ export default function DialogueNode({ id, data, selected }) {
           </div>
         )}
 
-        {/* Header: Avatar + Scene Title / Lead Speaker + Silhouette Kind Cue & Mood Chip */}
-        <div className="node-header">
-          <div className="node-header-lead">
-            {data.castAvatar ? (
-              <img
-                src={data.castAvatar}
-                alt={data.speaker || "Speaker"}
-                className="node-avatar"
-                style={{ borderColor: data.castColor || "var(--border-strong)" }}
-              />
-            ) : data.castColor ? (
-              <span
-                className="node-avatar node-avatar-fallback"
-                style={{
-                  borderColor: data.castColor,
-                  color: data.castColor,
-                }}
-              >
-                {(data.speaker || "?").charAt(0).toUpperCase()}
-              </span>
-            ) : null}
+        {/* Header: Generous Title + Compact Kind Cue on Row 1; Line Count + Mood Pill neatly on Sub-row */}
+        {(() => {
+          const showMoodPill = !data.image && Boolean(data.mood);
+          const hasSubRow = Boolean(data.title) || showMoodPill;
+          return (
+            <div className={`node-header ${hasSubRow ? "node-header--stacked" : ""}`.trim()}>
+              <div className="node-header-top">
+                <div className="node-header-lead">
+                  {castAvatar ? (
+                    <img
+                      src={castAvatar}
+                      alt={data.speaker || "Speaker"}
+                      className="node-avatar"
+                      style={{ borderColor: castColor || "var(--border-strong)" }}
+                    />
+                  ) : castColor ? (
+                    <span
+                      className="node-avatar node-avatar-fallback"
+                      style={{
+                        borderColor: castColor,
+                        color: castColor,
+                      }}
+                    >
+                      {(data.speaker || "?").charAt(0).toUpperCase()}
+                    </span>
+                  ) : null}
 
-            <div className="node-title-block">
-              <div className="node-title">{data.title || leadSpeaker}</div>
-              {data.title && (
-                <div className="node-subtitle">
-                  {beats.length} {beats.length === 1 ? "line" : "lines"}
+                  <div className="node-title-block">
+                    <div className="node-title" title={data.title || leadSpeaker}>
+                      {data.title || leadSpeaker}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="node-header-meta">
+                  {!hasSubRow && beats.length > 1 && (
+                    <span className="node-meta-text">{beats.length}×</span>
+                  )}
+                  <span className="node-kind-cue">
+                    <span className="node-kind-glyph" style={{ color: kind.color }}>
+                      <NodeKindGlyph kind={kindKey} size={13} />
+                    </span>
+                    <span>{kind.label}</span>
+                  </span>
+                </div>
+              </div>
+
+              {hasSubRow && (
+                <div className="node-header-sub">
+                  <div className="node-subtitle">
+                    {beats.length} {beats.length === 1 ? "line" : "lines"}
+                  </div>
+                  {showMoodPill && (
+                    <span className={`node-mood-pill ${moodColor ? "has-mood-color" : ""}`.trim()}>
+                      <MoodGlyph mood={moodKey} />
+                      <span>{data.mood}</span>
+                    </span>
+                  )}
                 </div>
               )}
             </div>
-          </div>
-
-          <div className="node-header-meta">
-            {!data.title && beats.length > 1 && (
-              <span className="node-meta-text">{beats.length}×</span>
-            )}
-            {!data.image && data.mood && (
-              <span className={`node-mood-pill ${moodColor ? "has-mood-color" : ""}`.trim()}>
-                <MoodGlyph mood={moodKey} />
-                <span>{data.mood}</span>
-              </span>
-            )}
-            <span className="node-kind-cue">
-              <span className="node-kind-glyph" style={{ color: kind.color }}>
-                <NodeKindGlyph kind={kindKey} size={13} />
-              </span>
-              <span>{kind.label}</span>
-            </span>
-          </div>
-        </div>
+          );
+        })()}
 
         {/* Location & Audio Cue Strip */}
         {(data.location || data.audioCue) && (
@@ -1038,7 +1050,7 @@ export default function DialogueNode({ id, data, selected }) {
                       onClick={(e) => {
                         e.stopPropagation();
                         closeSpawnImmediately();
-                        data.onQuickAddConnected?.(id, choice.id);
+                        (onQuickAddConnected || data.onQuickAddConnected)?.(id, choice.id);
                       }}
                     >
                       <IconPlus size={13} />
@@ -1065,7 +1077,7 @@ export default function DialogueNode({ id, data, selected }) {
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
-                data.onToggleCollapse?.(id);
+                (onToggleCollapse || data.onToggleCollapse)?.(id);
               }}
             >
               <IconSwap
@@ -1112,7 +1124,7 @@ export default function DialogueNode({ id, data, selected }) {
               onClick={(e) => {
                 e.stopPropagation();
                 closeSpawnImmediately();
-                data.onQuickAddConnected?.(id, null);
+                (onQuickAddConnected || data.onQuickAddConnected)?.(id, null);
               }}
             >
               <IconPlus size={13} />
@@ -1124,3 +1136,5 @@ export default function DialogueNode({ id, data, selected }) {
     </div>
   );
 }
+
+export default memo(DialogueNode);
