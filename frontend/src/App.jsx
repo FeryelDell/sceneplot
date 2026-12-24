@@ -4,6 +4,7 @@ import StoryEditor from "./StoryEditor";
 import { applyTheme, getSavedTheme } from "./themes";
 import ThemePicker from "./ThemePicker";
 import FieldManualModal from "./FieldManualModal";
+import ScriptImportModal from "./ScriptImportModal";
 import LandingIntro from "./LandingIntro";
 import HomePage from "./HomePage";
 import BackstageStage from "./BackstageStage";
@@ -11,6 +12,7 @@ import {
   BrandMark,
   IconArrowLeft,
   IconArrowRight,
+  IconFileImport,
   IconPlus,
 } from "./Icons";
 import {
@@ -121,6 +123,7 @@ function App() {
   const [storyQuery, setStoryQuery] = useState("");
   const [newTitle, setNewTitle] = useState("");
   const [activeProject, setActiveProject] = useState(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(
     () =>
       Boolean(localStorage.getItem("sceneplot_token")) &&
@@ -428,6 +431,40 @@ function App() {
       setCreatePhase("error");
       createTimerRef.current = setTimeout(() => setCreatePhase("idle"), 1400);
     }
+  }
+
+  async function handleImportNewStory({ title, nodes, edges, cast }) {
+    setError("");
+    const cleanTitle = (title || "Imported story").trim();
+    const graphData = { nodes, edges, cast };
+
+    if (isGuest) {
+      const localProj = {
+        id: Date.now(),
+        title: cleanTitle,
+        _isDemo: false,
+        graph_data: graphData,
+      };
+      setProjects((prev) => [localProj, ...prev]);
+      setImportModalOpen(false);
+      setActiveProject(localProj);
+      return;
+    }
+
+    const created = await apiRequest(
+      "/projects",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          title: cleanTitle,
+          graph_data: graphData,
+        }),
+      },
+      token
+    );
+    setProjects((prev) => [created, ...prev]);
+    setImportModalOpen(false);
+    setActiveProject(created);
   }
 
   async function handleOpenProject(proj) {
@@ -754,6 +791,16 @@ function App() {
                 className="create-story-morph"
               />
             </form>
+
+            <button
+              type="button"
+              onClick={() => setImportModalOpen(true)}
+              className="btn-secondary btn-sm dashboard-import-btn t-press"
+              title="Import a .docx, .txt, .md, or Google Docs script"
+            >
+              <IconFileImport size={15} />
+              <span>Import script</span>
+            </button>
           </div>
         </div>
 
@@ -899,6 +946,13 @@ function App() {
         onClose={handleCloseGuide}
         theme={theme}
         onThemeChange={setTheme}
+      />
+
+      <ScriptImportModal
+        open={importModalOpen}
+        mode="dashboard"
+        onClose={() => setImportModalOpen(false)}
+        onImport={handleImportNewStory}
       />
     </div>
   );

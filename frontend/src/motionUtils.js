@@ -99,6 +99,7 @@ export function readCssMs(varName, fallback) {
 }
 
 export function handleSheenMove(e) {
+  if (e.buttons !== 0) return;
   const el = e.currentTarget;
   const rect = el.getBoundingClientRect();
   if (!rect.width || !rect.height) return;

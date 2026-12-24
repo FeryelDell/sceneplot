@@ -14,9 +14,13 @@ import "@xyflow/react/dist/style.css";
 import { apiRequest } from "./api";
 import CustomEdge from "./CustomEdge";
 import DialogueNode, { NodeKindGlyph } from "./DialogueNode";
+import RerouteNode from "./RerouteNode";
+import { EditorCanvasContext } from "./EditorCanvasContext";
 import ThemePicker from "./ThemePicker";
 import CanvasDock from "./CanvasDock";
 import CastModal from "./CastModal";
+import ScriptImportModal from "./ScriptImportModal";
+import { normalizeSpeakerKey } from "./scriptImporter";
 import { THEMES } from "./themes";
 import { compressImageToDataUrl } from "./imageUtils";
 import { autoLayoutHorizontal } from "./layoutUtils";
@@ -32,6 +36,7 @@ import {
   IconChevronsUpDown,
   IconCopy,
   IconDownload,
+  IconFileImport,
   IconFileText,
   IconGitBranch,
   IconGrid,
@@ -210,19 +215,34 @@ const edgeTypes = {
   story: CustomEdge,
 };
 
+function toChangeList(changes) {
+  if (!changes) return [];
+  if (Array.isArray(changes)) return changes;
+  if (typeof changes.toArray === "function") return changes.toArray();
+  return Array.from(changes);
+}
+
 /**
  * Bulletproof watchdog mounted inside <ReactFlow> that clears any stuck/ghost marquee selection
  * if pointer release happens outside the pane, over floating controls, on blur, or with no buttons held.
  */
 function MarqueeSelectionWatchdog() {
-  const { optionsStore, selectionStore } = useReactFlowStoreApi();
+  const storeApi = useReactFlowStoreApi();
+  const optionsStore = storeApi?.optionsStore;
+  const selectionStore = storeApi?.selectionStore;
 
   useEffect(() => {
+    if (!optionsStore || !selectionStore) return;
+
     function clearIfStuck() {
-      const isActive = Boolean(optionsStore.getState().userSelectionActive);
-      const hasRect = Boolean(selectionStore.getState().userSelectionRect);
-      if (isActive || hasRect) {
+      const optState = typeof optionsStore.getState === "function" ? optionsStore.getState() : null;
+      const selState = typeof selectionStore.getState === "function" ? selectionStore.getState() : null;
+      const isActive = Boolean(optState && "userSelectionActive" in optState && optState.userSelectionActive);
+      const hasRect = Boolean(selState && "userSelectionRect" in selState && selState.userSelectionRect);
+      if (isActive && typeof optionsStore.setState === "function") {
         optionsStore.setState({ userSelectionActive: false });
+      }
+      if (hasRect && typeof selectionStore.setState === "function") {
         selectionStore.setState({ userSelectionRect: null });
       }
     }
@@ -290,7 +310,90 @@ const GRID_VARIANTS = {
 
 const nodeTypes = {
   dialogue: DialogueNode,
+  reroute: RerouteNode,
 };
+
+const EMPTY_MATCH_IDS = [];
+const EMPTY_MATCH_SET = new Set();
+const SNAP_GRID = [24, 24];
+const MULTI_SELECT_KEYS = ["Shift", "Meta", "Control"];
+const PAN_ON_DRAG_MIDDLE = [1];
+
+function getMinimapNodeColor(n) {
+  if (n.type === "reroute") return "rgba(154, 166, 188, 0.55)";
+  const kind = n.data?.kind || "dialogue";
+  if (kind === "narration") return "#7EA6F6";
+  if (kind === "action") return "#4EA89B";
+  if (kind === "ending") return "#E05263";
+  return "#F0B94B";
+}
+
+function cleanEdgePayloadData(data) {
+  const clean = {};
+  if (data?.color) clean.color = data.color;
+  if (data?.lineStyle) clean.lineStyle = data.lineStyle;
+  return clean;
+}
+
+function healEdgesForRemovedReroutes(removedIdSet, allNodes, currentEdges) {
+  const rerouteIds = new Set(
+    allNodes
+      .filter((n) => n.type === "reroute" && removedIdSet.has(n.id))
+      .map((n) => n.id)
+  );
+  if (rerouteIds.size === 0) {
+    return currentEdges.filter(
+      (e) => !removedIdSet.has(e.source) && !removedIdSet.has(e.target)
+    );
+  }
+
+  let workingEdges = [...currentEdges];
+  const stamp = Date.now().toString(36);
+  let healSeq = 0;
+
+  for (const rId of rerouteIds) {
+    const incoming = workingEdges.filter((e) => e.target === rId);
+    const outgoing = workingEdges.filter((e) => e.source === rId);
+    const remaining = workingEdges.filter((e) => e.source !== rId && e.target !== rId);
+
+    const existingSigs = new Set(
+      remaining.map((e) => `${e.source}|${e.sourceHandle || ""}|${e.target}`)
+    );
+
+    const healed = [];
+    for (const inE of incoming) {
+      for (const outE of outgoing) {
+        if (inE.source === outE.target) continue;
+        const sig = `${inE.source}|${inE.sourceHandle || ""}|${outE.target}`;
+        if (existingSigs.has(sig)) continue;
+        existingSigs.add(sig);
+        healSeq += 1;
+
+        const mergedData = {
+          ...cleanEdgePayloadData(outE.data),
+          ...cleanEdgePayloadData(inE.data),
+        };
+        const mergedLabel = (inE.label || outE.label || "").trim();
+
+        healed.push({
+          id: `edge-heal-${stamp}-${healSeq}`,
+          source: inE.source,
+          ...(inE.sourceHandle ? { sourceHandle: inE.sourceHandle } : {}),
+          target: outE.target,
+          ...(inE.type || outE.type ? { type: inE.type || outE.type } : {}),
+          ...(mergedLabel ? { label: mergedLabel } : {}),
+          animated: inE.animated !== undefined ? Boolean(inE.animated) : Boolean(outE.animated),
+          ...(Object.keys(mergedData).length > 0 ? { data: mergedData } : {}),
+        });
+      }
+    }
+    workingEdges = [...remaining, ...healed];
+  }
+
+  return workingEdges.filter(
+    (e) => !removedIdSet.has(e.source) && !removedIdSet.has(e.target)
+  );
+}
 
 const NODE_KINDS = [
   { id: "dialogue", label: "Dialogue" },
@@ -299,26 +402,48 @@ const NODE_KINDS = [
   { id: "ending", label: "Ending" },
 ];
 
-// BFS graph traversal: computes which nodes/edges are hidden by collapsed parents
-function computeGraphVisibility(nodes, edges) {
+// BFS graph traversal strictly from topology key (never runs on node position/selection drag)
+function computeGraphVisibilityFromKey(topologyKey) {
+  const [nodesPart = "", edgesPart = ""] = topologyKey.split("\x1e");
+  const nodeEntries = nodesPart
+    ? nodesPart.split("\n").map((line) => {
+        const [id, isReroute, isCollapsed] = line.split("\t");
+        return { id, isReroute: isReroute === "1", collapsed: isCollapsed === "1" };
+      })
+    : [];
+  const edgeEntries = edgesPart
+    ? edgesPart.split("\n").map((line) => {
+        const [id, source, target] = line.split("\t");
+        return { id, source, target };
+      })
+    : [];
+
   const childrenByParent = new Map();
   const incomingCount = new Map();
+  const rerouteIdSet = new Set();
+  const collapsedSet = new Set();
 
-  nodes.forEach((n) => {
+  for (const n of nodeEntries) {
     childrenByParent.set(n.id, []);
     incomingCount.set(n.id, 0);
-  });
+    if (n.isReroute) rerouteIdSet.add(n.id);
+    if (n.collapsed) collapsedSet.add(n.id);
+  }
 
-  edges.forEach((e) => {
+  for (const e of edgeEntries) {
     if (childrenByParent.has(e.source) && incomingCount.has(e.target)) {
       childrenByParent.get(e.source).push(e.target);
       incomingCount.set(e.target, incomingCount.get(e.target) + 1);
     }
-  });
+  }
 
-  // 1. Count unique downstream descendants per node (for the "Collapse (N)" badge)
+  // 1. Count unique downstream scene descendants per node (excluding reroute joints for clean "Collapse (N)" badges)
   const descendantCounts = new Map();
-  nodes.forEach((startNode) => {
+  for (const startNode of nodeEntries) {
+    if (rerouteIdSet.has(startNode.id)) {
+      descendantCounts.set(startNode.id, 0);
+      continue;
+    }
     const visited = new Set();
     const queue = [...(childrenByParent.get(startNode.id) || [])];
     while (queue.length > 0) {
@@ -327,51 +452,64 @@ function computeGraphVisibility(nodes, edges) {
       visited.add(curr);
       (childrenByParent.get(curr) || []).forEach((next) => queue.push(next));
     }
-    descendantCounts.set(startNode.id, visited.size);
-  });
+    let sceneCount = 0;
+    visited.forEach((id) => {
+      if (!rerouteIdSet.has(id)) sceneCount += 1;
+    });
+    descendantCounts.set(startNode.id, sceneCount);
+  }
 
   // 2. Walk from root nodes (0 incoming edges) and stop at any collapsed node
-  const collapsedSet = new Set(nodes.filter((n) => n.data?.collapsed).map((n) => n.id));
-  const visible = new Set();
-  const queue = [];
-
-  nodes.forEach((n) => {
-    if ((incomingCount.get(n.id) || 0) === 0) {
-      visible.add(n.id);
-      queue.push(n.id);
-    }
-  });
-
-  while (queue.length > 0) {
-    const curr = queue.shift();
-    if (collapsedSet.has(curr)) continue;
-    (childrenByParent.get(curr) || []).forEach((childId) => {
-      if (!visible.has(childId)) {
-        visible.add(childId);
-        queue.push(childId);
-      }
-    });
-  }
-
   const hiddenNodeIds = new Set();
-  if (collapsedSet.size > 0) {
-    nodes.forEach((n) => {
-      if (!visible.has(n.id)) hiddenNodeIds.add(n.id);
-    });
-  }
-
   const hiddenEdgeIds = new Set();
-  edges.forEach((e) => {
-    if (hiddenNodeIds.has(e.source) || hiddenNodeIds.has(e.target) || collapsedSet.has(e.source)) {
-      hiddenEdgeIds.add(e.id);
+
+  if (collapsedSet.size > 0) {
+    const visible = new Set();
+    const queue = [];
+
+    for (const n of nodeEntries) {
+      if ((incomingCount.get(n.id) || 0) === 0) {
+        visible.add(n.id);
+        queue.push(n.id);
+      }
     }
-  });
+
+    while (queue.length > 0) {
+      const curr = queue.shift();
+      if (collapsedSet.has(curr)) continue;
+      (childrenByParent.get(curr) || []).forEach((childId) => {
+        if (!visible.has(childId)) {
+          visible.add(childId);
+          queue.push(childId);
+        }
+      });
+    }
+
+    for (const n of nodeEntries) {
+      if (!visible.has(n.id)) hiddenNodeIds.add(n.id);
+    }
+
+    for (const e of edgeEntries) {
+      if (hiddenNodeIds.has(e.source) || hiddenNodeIds.has(e.target) || collapsedSet.has(e.source)) {
+        hiddenEdgeIds.add(e.id);
+      }
+    }
+  }
 
   return { hiddenNodeIds, hiddenEdgeIds, descendantCounts };
 }
 
 function normalizeNodeList(rawNodes) {
   return rawNodes.map((n) => {
+    if (n.type === "reroute") {
+      return {
+        ...n,
+        type: "reroute",
+        data: {
+          color: n.data?.color ?? "",
+        },
+      };
+    }
     const beats = getNodeBeats(n.data);
     return {
       ...n,
@@ -446,6 +584,7 @@ export default function StoryEditor({
   const [storyTitle, setStoryTitle] = useState(project.title || "Untitled story");
 
   const [castOpen, setCastOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [rfInstance, setRfInstance] = useState(null);
   const [hydratedKey, setHydratedKey] = useState(null);
 
@@ -473,6 +612,7 @@ export default function StoryEditor({
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
 
   const addMenuContainerRef = useRef(null);
+  const canvasWrapRef = useRef(null);
   const inspectorPaneRef = useRef(null);
   const tabScrollMapRef = useRef({});
   const editTickRef = useRef(0);
@@ -577,9 +717,9 @@ export default function StoryEditor({
         ? `node-${selectedNodeId}`
         : "empty";
 
-  const handleSelectionChange = useCallback(({ nodes: selNodes = [], edges: selEdges = [] }) => {
-    const visibleSelNodes = selNodes.filter((n) => !n.hidden);
-    const visibleSelEdges = selEdges.filter((e) => !e.hidden);
+  const handleSelectionChange = useCallback(({ nodes: selNodes = [], edges: selEdges = [] } = {}) => {
+    const visibleSelNodes = (Array.isArray(selNodes) ? selNodes : []).filter((n) => !n.hidden);
+    const visibleSelEdges = (Array.isArray(selEdges) ? selEdges : []).filter((e) => !e.hidden);
 
     if (visibleSelNodes.length > 1) {
       setSelectedNodeIds(visibleSelNodes.map((n) => n.id));
@@ -658,21 +798,36 @@ export default function StoryEditor({
 
   const handleNodesChangeWrapped = useCallback(
     (changes) => {
+      const changeList = toChangeList(changes);
+      const removedIds = changeList
+        .filter((c) => c?.type === "remove")
+        .map((c) => c.id);
+      if (removedIds.length > 0) {
+        const currentNodes = latestRef.current.nodes || [];
+        const removedSet = new Set(removedIds);
+        const hasRerouteRemoval = currentNodes.some(
+          (n) => n.type === "reroute" && removedSet.has(n.id)
+        );
+        if (hasRerouteRemoval) {
+          setEdges((prev) => healEdgesForRemovedReroutes(removedSet, currentNodes, prev));
+        }
+      }
       onNodesChange(changes);
-      const hasMutation = changes.some(
-        (c) => c.type === "remove" || (c.type === "position" && c.dragging === false)
+      const hasMutation = changeList.some(
+        (c) => c?.type === "remove" || (c?.type === "position" && c.dragging === false)
       );
       if (hasMutation) {
         markDirty("Unsaved changes");
       }
     },
-    [onNodesChange, markDirty]
+    [onNodesChange, setEdges, markDirty]
   );
 
   const handleEdgesChangeWrapped = useCallback(
     (changes) => {
+      const changeList = toChangeList(changes);
       onEdgesChange(changes);
-      const hasMutation = changes.some((c) => c.type === "remove");
+      const hasMutation = changeList.some((c) => c?.type === "remove");
       if (hasMutation) {
         markDirty("Unsaved changes");
       }
@@ -749,6 +904,87 @@ export default function StoryEditor({
     setSaveStatus("Exported JSON");
   }
 
+  function handleImportScript({ nodes: importedNodes, edges: importedEdges, cast: importedCast, stats, mode }) {
+    pushHistory();
+
+    const existingByKey = new Map(
+      cast.map((c) => [normalizeSpeakerKey(c.name), c])
+    );
+    const charIdRemap = new Map();
+    const resolvedImportCast = [];
+    const newOnlyCast = [];
+
+    for (const impChar of importedCast || []) {
+      const key = normalizeSpeakerKey(impChar.name);
+      const match = existingByKey.get(key);
+      if (match) {
+        charIdRemap.set(impChar.id, match.id);
+        resolvedImportCast.push(match);
+      } else {
+        resolvedImportCast.push(impChar);
+        newOnlyCast.push(impChar);
+      }
+    }
+
+    const remappedNodes = (importedNodes || []).map((n) => {
+      const remappedBeats = getNodeBeats(n.data).map((b) => {
+        const nextCharId = b.characterId ? charIdRemap.get(b.characterId) || b.characterId : "";
+        return { ...b, characterId: nextCharId };
+      });
+      const nextNodeCharId = n.data?.characterId
+        ? charIdRemap.get(n.data.characterId) || n.data.characterId
+        : "";
+      return {
+        ...n,
+        selected: false,
+        data: {
+          ...n.data,
+          characterId: nextNodeCharId,
+          beats: remappedBeats,
+        },
+      };
+    });
+
+    const normalizedImportNodes = normalizeNodeList(remappedNodes);
+    const safeEdges = Array.isArray(importedEdges) ? importedEdges : [];
+
+    if (mode === "append" && nodes.length > 0) {
+      const maxY = Math.max(...nodes.map((n) => n.position?.y || 0));
+      const minImportY = Math.min(...normalizedImportNodes.map((n) => n.position?.y || 0));
+      const offsetY = Math.round(maxY + 420 - minImportY);
+      const shiftedNodes = normalizedImportNodes.map((n) => ({
+        ...n,
+        position: {
+          x: Math.round(n.position?.x || 0),
+          y: Math.round((n.position?.y || 0) + offsetY),
+        },
+      }));
+
+      setCast((prev) => [...prev, ...newOnlyCast]);
+      setNodes((prev) => [
+        ...prev.map((n) => (n.selected ? { ...n, selected: false } : n)),
+        ...shiftedNodes,
+      ]);
+      setEdges((prev) => [...prev, ...safeEdges]);
+    } else {
+      setCast(resolvedImportCast);
+      setNodes(normalizedImportNodes);
+      setEdges(safeEdges);
+    }
+
+    setSelectedNodeId(null);
+    setSelectedNodeIds([]);
+    setSelectedEdgeId(null);
+    setImportOpen(false);
+
+    const sceneCount = stats?.sceneCount || normalizedImportNodes.length;
+    markDirty(`Imported ${sceneCount} ${sceneCount === 1 ? "scene" : "scenes"}`);
+
+    setTimeout(() => {
+      rfInstance?.fitView({ padding: 0.18, duration: 320 });
+    }, 60);
+  }
+
   // Cast CRUD (renaming a character syncs all matching nodes automatically)
   function handleAddCharacter(newChar) {
     setCast((prev) => [...prev, newChar]);
@@ -821,7 +1057,12 @@ export default function StoryEditor({
           ? prev.map((n) => (n.selected ? { ...n, selected: false } : n))
           : prev
       );
-      setEdges((prev) => prev.map((e) => ({ ...e, selected: e.id === edgeId })));
+      setEdges((prev) =>
+        prev.map((e) => {
+          const shouldSelect = e.id === edgeId;
+          return Boolean(e.selected) === shouldSelect ? e : { ...e, selected: shouldSelect };
+        })
+      );
     },
     [setNodes, setEdges]
   );
@@ -834,17 +1075,127 @@ export default function StoryEditor({
     markDirty("Wire deleted");
   }, [selectedEdgeId, pushHistory, setEdges, markDirty]);
 
+  const handleInsertRerouteOnEdge = useCallback(
+    (edgeId, mouseEvent = null) => {
+      const currentNodes = latestRef.current.nodes || [];
+      const currentEdges = latestRef.current.edges || [];
+      const targetEdge = currentEdges.find((e) => e.id === edgeId);
+      if (!targetEdge) return;
+
+      let flowPos = null;
+      if (
+        mouseEvent &&
+        typeof mouseEvent.clientX === "number" &&
+        rfInstance?.screenToFlowPosition
+      ) {
+        const pt = rfInstance.screenToFlowPosition({
+          x: mouseEvent.clientX,
+          y: mouseEvent.clientY,
+        });
+        flowPos = { x: Math.round(pt.x - 14), y: Math.round(pt.y - 14) };
+      } else {
+        const src = currentNodes.find((n) => n.id === targetEdge.source);
+        const tgt = currentNodes.find((n) => n.id === targetEdge.target);
+        const sx = (src?.position?.x || 0) + (src?.type === "reroute" ? 14 : 320);
+        const sy = (src?.position?.y || 0) + (src?.type === "reroute" ? 14 : 110);
+        const tx = (tgt?.position?.x || sx + 120) + (tgt?.type === "reroute" ? 14 : 0);
+        const ty = (tgt?.position?.y || sy) + (tgt?.type === "reroute" ? 14 : 110);
+        flowPos = {
+          x: Math.round((sx + tx) / 2 - 14),
+          y: Math.round((sy + ty) / 2 - 14),
+        };
+      }
+
+      pushHistory();
+      const stamp = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+      const rerouteId = `reroute-${stamp}`;
+      const cleanData = cleanEdgePayloadData(targetEdge.data);
+
+      const rerouteNode = {
+        id: rerouteId,
+        type: "reroute",
+        selected: true,
+        position: flowPos,
+        data: {
+          color: cleanData.color || "",
+        },
+      };
+
+      const firstSegment = {
+        id: `edge-${stamp}-a`,
+        source: targetEdge.source,
+        ...(targetEdge.sourceHandle ? { sourceHandle: targetEdge.sourceHandle } : {}),
+        target: rerouteId,
+        ...(targetEdge.type ? { type: targetEdge.type } : {}),
+        ...(targetEdge.label ? { label: targetEdge.label } : {}),
+        animated: Boolean(targetEdge.animated),
+        ...(Object.keys(cleanData).length > 0 ? { data: { ...cleanData } } : {}),
+      };
+
+      const secondSegment = {
+        id: `edge-${stamp}-b`,
+        source: rerouteId,
+        target: targetEdge.target,
+        ...(targetEdge.type ? { type: targetEdge.type } : {}),
+        animated: Boolean(targetEdge.animated),
+        ...(Object.keys(cleanData).length > 0 ? { data: { ...cleanData } } : {}),
+      };
+
+      setNodes((prev) => [
+        ...prev.map((n) => (n.selected ? { ...n, selected: false } : n)),
+        rerouteNode,
+      ]);
+      setEdges((prev) =>
+        prev.flatMap((e) =>
+          e.id === edgeId
+            ? [firstSegment, secondSegment]
+            : e.selected
+              ? [{ ...e, selected: false }]
+              : [e]
+        )
+      );
+      setSelectedNodeId(rerouteId);
+      setSelectedNodeIds([rerouteId]);
+      setSelectedEdgeId(null);
+      markDirty("Elbow joint added");
+    },
+    [rfInstance, pushHistory, setNodes, setEdges, markDirty]
+  );
+
+  function handleUpdateRerouteColor(rerouteId, nextColor) {
+    setNodes((prev) =>
+      prev.map((n) =>
+        n.id === rerouteId ? { ...n, data: { ...(n.data || {}), color: nextColor } } : n
+      )
+    );
+    setEdges((prev) =>
+      prev.map((e) =>
+        e.source === rerouteId || e.target === rerouteId
+          ? { ...e, data: { ...(e.data || {}), color: nextColor } }
+          : e
+      )
+    );
+    markDirty("Unsaved changes");
+  }
+
+  // Topology-only visibility key: ignores position/selected so dragging triggers ZERO BFS
+  const visibilityKey = `${nodes
+    .map((n) => `${n.id}\t${n.type === "reroute" ? 1 : 0}\t${n.data?.collapsed ? 1 : 0}`)
+    .join("\n")}\x1e${edges.map((e) => `${e.id}\t${e.source}\t${e.target}`).join("\n")}`;
+
   const { hiddenNodeIds, hiddenEdgeIds, descendantCounts } = useMemo(
-    () => computeGraphVisibility(nodes, edges),
-    [nodes, edges]
+    () => computeGraphVisibilityFromKey(visibilityKey),
+    [visibilityKey]
   );
 
   // Canvas search: match scene title, lead speaker, beat speakers/lines, location, mood, or tags
   const normalizedQuery = canvasQuery.trim().toLowerCase();
+  const hasSearch = normalizedQuery.length > 0;
   const matchingNodeIds = useMemo(() => {
-    if (!normalizedQuery) return [];
+    if (!hasSearch) return EMPTY_MATCH_IDS;
     return nodes
       .filter((n) => {
+        if (n.type === "reroute") return false;
         const data = n.data || {};
         const beats = getNodeBeats(data);
         const haystack = [
@@ -862,9 +1213,12 @@ export default function StoryEditor({
         return haystack.includes(normalizedQuery);
       })
       .map((n) => n.id);
-  }, [nodes, normalizedQuery]);
+  }, [nodes, normalizedQuery, hasSearch]);
 
-  const matchingIdSet = useMemo(() => new Set(matchingNodeIds), [matchingNodeIds]);
+  const matchingIdSet = useMemo(
+    () => (matchingNodeIds.length === 0 ? EMPTY_MATCH_SET : new Set(matchingNodeIds)),
+    [matchingNodeIds]
+  );
   const safeMatchIndex =
     matchingNodeIds.length > 0 ? activeMatchIndex % matchingNodeIds.length : 0;
   const activeMatchNodeId =
@@ -909,69 +1263,136 @@ export default function StoryEditor({
     setSelectedNodeId(targetId);
     setSelectedNodeIds([targetId]);
     setSelectedEdgeId(null);
-    setNodes((prev) => prev.map((n) => ({ ...n, selected: n.id === targetId })));
+    setNodes((prev) =>
+      prev.map((n) => {
+        const shouldSelect = n.id === targetId;
+        return Boolean(n.selected) === shouldSelect ? n : { ...n, selected: shouldSelect };
+      })
+    );
   }
 
   const handleQuickAddConnected = useCallback((parentId, sourceHandle = null) => {
     latestRef.current.quickAddFrom?.(parentId, sourceHandle);
   }, []);
 
-  // Inject live cast portraits, colors, search highlights & collapse metadata without polluting saved JSON
+  // Memoized Cast lookup maps + Context value so nodes/edges NEVER need per-frame data cloning
+  const { castById, castByName } = useMemo(() => {
+    const byId = new Map();
+    const byName = new Map();
+    for (const c of cast) {
+      if (c.id) byId.set(c.id, c);
+      const nameKey = (c.name || "").trim().toLowerCase();
+      if (nameKey) byName.set(nameKey, c);
+    }
+    return { castById: byId, castByName: byName };
+  }, [cast]);
+
+  const canvasContextValue = useMemo(
+    () => ({
+      cast,
+      castById,
+      castByName,
+      descendantCounts,
+      searchMatchSet: matchingIdSet,
+      activeMatchNodeId,
+      hasSearch,
+      onToggleCollapse: handleToggleCollapse,
+      onQuickAddConnected: handleQuickAddConnected,
+      onSelectEdge: handleSelectEdgeById,
+      onInsertReroute: handleInsertRerouteOnEdge,
+    }),
+    [
+      cast,
+      castById,
+      castByName,
+      descendantCounts,
+      matchingIdSet,
+      activeMatchNodeId,
+      hasSearch,
+      handleToggleCollapse,
+      handleQuickAddConnected,
+      handleSelectEdgeById,
+      handleInsertRerouteOnEdge,
+    ]
+  );
+
+  // Zero-allocation passthrough when nothing is collapsed; exact === reference preservation for visible nodes
   const displayNodes = useMemo(() => {
-    const castById = new Map(cast.map((c) => [c.id, c]));
-    const castByName = new Map(
-      cast.map((c) => [(c.name || "").trim().toLowerCase(), c])
-    );
-    const hasSearch = normalizedQuery.length > 0;
-
+    if (hiddenNodeIds.size === 0) return nodes;
     return nodes.map((n) => {
-      const matchedChar =
-        (n.data?.characterId && castById.get(n.data.characterId)) ||
-        castByName.get((n.data?.speaker || "").trim().toLowerCase()) ||
-        null;
-      const isMatch = hasSearch && matchingIdSet.has(n.id);
-
-      return {
-        ...n,
-        hidden: hiddenNodeIds.has(n.id),
-        data: {
-          ...n.data,
-          _cast: cast,
-          castColor: matchedChar?.color || "",
-          castAvatar: matchedChar?.avatar || "",
-          descendantCount: descendantCounts.get(n.id) || 0,
-          onToggleCollapse: handleToggleCollapse,
-          onQuickAddConnected: handleQuickAddConnected,
-          searchMatch: isMatch,
-          searchActive: isMatch && n.id === activeMatchNodeId,
-          searchDimmed: hasSearch && !isMatch,
-        },
-      };
+      const shouldHide = hiddenNodeIds.has(n.id);
+      return Boolean(n.hidden) === shouldHide ? n : { ...n, hidden: shouldHide };
     });
-  }, [
-    nodes,
-    cast,
-    hiddenNodeIds,
-    descendantCounts,
-    handleToggleCollapse,
-    handleQuickAddConnected,
-    normalizedQuery,
-    matchingIdSet,
-    activeMatchNodeId,
-  ]);
+  }, [nodes, hiddenNodeIds]);
 
-  const displayEdges = useMemo(
-    () =>
-      edges.map((e) => ({
-        ...e,
-        hidden: hiddenEdgeIds.has(e.id),
-        interactionWidth: 24,
-        data: {
-          ...(e.data || {}),
-          onSelectEdge: handleSelectEdgeById,
-        },
-      })),
-    [edges, hiddenEdgeIds, handleSelectEdgeById]
+  const displayEdges = useMemo(() => {
+    if (hiddenEdgeIds.size === 0) return edges;
+    return edges.map((e) => {
+      const shouldHide = hiddenEdgeIds.has(e.id);
+      return Boolean(e.hidden) === shouldHide ? e : { ...e, hidden: shouldHide };
+    });
+  }, [edges, hiddenEdgeIds]);
+
+  // Zero-re-render DOM class toggle pausing ambient animations during drag / pan / zoom
+  const handleInteractionStart = useCallback(() => {
+    canvasWrapRef.current?.classList.add("is-interacting");
+  }, []);
+
+  const handleInteractionEnd = useCallback(() => {
+    canvasWrapRef.current?.classList.remove("is-interacting");
+  }, []);
+
+  const handleNodeDragStart = useCallback(() => {
+    handleInteractionStart();
+    pushHistory();
+  }, [handleInteractionStart, pushHistory]);
+
+  useEffect(() => {
+    function clearInteracting() {
+      canvasWrapRef.current?.classList.remove("is-interacting");
+    }
+    window.addEventListener("blur", clearInteracting);
+    window.addEventListener("pointerup", clearInteracting);
+    return () => {
+      window.removeEventListener("blur", clearInteracting);
+      window.removeEventListener("pointerup", clearInteracting);
+    };
+  }, []);
+
+  const handleNodeClick = useCallback(
+    (e, node) => {
+      if (e.shiftKey || e.ctrlKey || e.metaKey) return;
+      setSelectedNodeId(node.id);
+      setSelectedNodeIds([node.id]);
+      setSelectedEdgeId(null);
+      setNodes((prev) =>
+        prev.some((n) => (n.id === node.id ? !n.selected : Boolean(n.selected)))
+          ? prev.map((n) => {
+              const shouldSelect = n.id === node.id;
+              return Boolean(n.selected) === shouldSelect ? n : { ...n, selected: shouldSelect };
+            })
+          : prev
+      );
+    },
+    [setNodes]
+  );
+
+  const handleEdgeClick = useCallback(
+    (_, edge) => {
+      handleSelectEdgeById(edge.id);
+    },
+    [handleSelectEdgeById]
+  );
+
+  const handlePaneClick = useCallback(() => {
+    setSelectedNodeId(null);
+    setSelectedNodeIds([]);
+    setSelectedEdgeId(null);
+  }, []);
+
+  const sceneNodeCount = useMemo(
+    () => nodes.filter((n) => n.type !== "reroute").length,
+    [nodes]
   );
 
   const selectedNode =
@@ -1192,11 +1613,15 @@ export default function StoryEditor({
     };
 
     setNodes((prev) => [
-      ...prev.map((n) => ({
-        ...n,
-        selected: false,
-        data: n.id === parentId && n.data?.collapsed ? { ...n.data, collapsed: false } : n.data,
-      })),
+      ...prev.map((n) => {
+        const shouldUncollapse = n.id === parentId && Boolean(n.data?.collapsed);
+        if (!n.selected && !shouldUncollapse) return n;
+        return {
+          ...n,
+          selected: false,
+          ...(shouldUncollapse ? { data: { ...n.data, collapsed: false } } : {}),
+        };
+      }),
       newNode,
     ]);
     setEdges((prev) => [...prev, newEdge]);
@@ -1235,7 +1660,10 @@ export default function StoryEditor({
     }
 
     const newNode = createTemplateSceneNode(id, x, y, nodes.length + 1, template);
-    setNodes((prev) => [...prev.map((n) => ({ ...n, selected: false })), newNode]);
+    setNodes((prev) => [
+      ...prev.map((n) => (n.selected ? { ...n, selected: false } : n)),
+      newNode,
+    ]);
     setSelectedNodeId(id);
     setSelectedNodeIds([id]);
     setSelectedEdgeId(null);
@@ -1299,33 +1727,52 @@ export default function StoryEditor({
   }
 
   function handleDeleteNode() {
+    if (!selectedNodeId) return;
     pushHistory();
+    const targetNode = nodes.find((n) => n.id === selectedNodeId);
+    const removedSet = new Set([selectedNodeId]);
     setNodes((prev) => prev.filter((n) => n.id !== selectedNodeId));
-    setEdges((prev) =>
-      prev.filter((e) => e.source !== selectedNodeId && e.target !== selectedNodeId)
-    );
+    setEdges((prev) => healEdgesForRemovedReroutes(removedSet, nodes, prev));
     setSelectedNodeId(null);
     setSelectedNodeIds([]);
-    markDirty("Scene deleted");
+    markDirty(targetNode?.type === "reroute" ? "Wire healed" : "Scene deleted");
   }
 
   function handleDeleteSelectedNodes() {
     if (selectedNodeIds.length === 0) return;
     pushHistory();
     const toDelete = new Set(selectedNodeIds);
-    setNodes((prev) => prev.filter((n) => !toDelete.has(n.id)));
-    setEdges((prev) =>
-      prev.filter((e) => !toDelete.has(e.source) && !toDelete.has(e.target))
+    const allReroutes = selectedNodeIds.every(
+      (id) => nodes.find((n) => n.id === id)?.type === "reroute"
     );
+    setNodes((prev) => prev.filter((n) => !toDelete.has(n.id)));
+    setEdges((prev) => healEdgesForRemovedReroutes(toDelete, nodes, prev));
     setSelectedNodeId(null);
     setSelectedNodeIds([]);
-    markDirty(`Deleted ${toDelete.size} ${toDelete.size === 1 ? "scene" : "scenes"}`);
+    markDirty(
+      allReroutes
+        ? "Wire healed"
+        : `Deleted ${toDelete.size} ${toDelete.size === 1 ? "scene" : "scenes"}`
+    );
   }
 
   // --- n8n-style JSON Clipboard Copy, Paste & Select-All ---
   function buildClipboardPayload(targetNodes) {
     const nodeIdSet = new Set(targetNodes.map((n) => n.id));
     const cleanedNodes = targetNodes.map((n) => {
+      if (n.type === "reroute") {
+        return {
+          id: n.id,
+          type: "reroute",
+          position: {
+            x: Math.round(n.position?.x || 0),
+            y: Math.round(n.position?.y || 0),
+          },
+          data: {
+            color: n.data?.color || "",
+          },
+        };
+      }
       const beats = getNodeBeats(n.data).map((b) => ({
         id: b.id,
         type: b.type || "dialogue",
@@ -1387,6 +1834,7 @@ export default function StoryEditor({
     const referencedCharIds = new Set();
     const referencedNames = new Set();
     cleanedNodes.forEach((n) => {
+      if (n.type === "reroute") return;
       if (n.data.characterId) referencedCharIds.add(n.data.characterId);
       if (n.data.speaker) referencedNames.add(n.data.speaker.trim().toLowerCase());
       n.data.beats.forEach((b) => {
@@ -1601,6 +2049,23 @@ export default function StoryEditor({
     const choiceIdMap = new Map();
 
     const pastedNodes = normalizedInput.map((n, nIdx) => {
+      if (n.type === "reroute") {
+        const newNodeId = `reroute-${stamp}-${nIdx}`;
+        nodeIdMap.set(n.id, newNodeId);
+        return {
+          ...n,
+          id: newNodeId,
+          type: "reroute",
+          selected: true,
+          position: {
+            x: Math.round((n.position?.x || 0) + offsetX),
+            y: Math.round((n.position?.y || 0) + offsetY),
+          },
+          data: {
+            color: n.data?.color || "",
+          },
+        };
+      }
       const newNodeId = `node-${stamp}-${nIdx}`;
       nodeIdMap.set(n.id, newNodeId);
 
@@ -1743,6 +2208,7 @@ export default function StoryEditor({
     selectedNodeIds,
     selectedEdgeId,
     castOpen,
+    importOpen,
     isDirty,
     savePhase,
     handleSave,
@@ -1751,6 +2217,8 @@ export default function StoryEditor({
     handleAddNode,
     handleFitCanvasView,
     handleDeleteSelectedEdge,
+    handleDeleteNode,
+    handleDeleteSelectedNodes,
     handleSelectAllVisibleNodes,
     handleCopySelection,
     handlePasteWorkflow,
@@ -1846,6 +2314,25 @@ export default function StoryEditor({
         e.preventDefault();
         latestRef.current.handleDeleteSelectedEdge?.();
         return;
+      }
+
+      if (e.key === "Delete" || e.key === "Backspace") {
+        const curNodes = latestRef.current.nodes || [];
+        const selIds = latestRef.current.selectedNodeIds || [];
+        const selId = latestRef.current.selectedNodeId;
+        const activeIds = selIds.length > 0 ? selIds : selId ? [selId] : [];
+        const hasReroute = activeIds.some(
+          (id) => curNodes.find((n) => n.id === id)?.type === "reroute"
+        );
+        if (hasReroute) {
+          e.preventDefault();
+          if (activeIds.length > 1) {
+            latestRef.current.handleDeleteSelectedNodes?.();
+          } else {
+            latestRef.current.handleDeleteNode?.();
+          }
+          return;
+        }
       }
 
       if (key === "n") {
@@ -1962,31 +2449,38 @@ export default function StoryEditor({
 
           <span className="editor-header-divider" aria-hidden="true" />
 
-          <input
-            type="text"
-            value={storyTitle}
-            onChange={(e) => {
-              setStoryTitle(e.target.value);
-              markDirty("");
-            }}
-            aria-label="Story title"
-            placeholder="Untitled story"
-            className="editor-title-input"
-          />
+          <div className="editor-title-group">
+            <div className="editor-title-sizer">
+              <span className="editor-title-mirror" aria-hidden="true">
+                {storyTitle || "Untitled story"}
+              </span>
+              <input
+                type="text"
+                value={storyTitle}
+                onChange={(e) => {
+                  setStoryTitle(e.target.value);
+                  markDirty("");
+                }}
+                aria-label="Story title"
+                placeholder="Untitled story"
+                className="editor-title-input"
+              />
+            </div>
 
-          <span
-            className={`editor-mode-pill ${syncModeClass}`}
-            title={
-              isGuest
-                ? "Guest sandbox — edits stay in this browser session"
-                : isDirty
-                  ? "Unsaved changes"
-                  : "Synced with your Sceneplot cloud account"
-            }
-          >
-            <span className="editor-mode-dot" aria-hidden="true" />
-            <span>{syncModeLabel}</span>
-          </span>
+            <span
+              className={`editor-sync-badge ${syncModeClass}`}
+              title={
+                isGuest
+                  ? "Guest sandbox — edits stay in this browser session"
+                  : isDirty
+                    ? "Unsaved changes"
+                    : "Synced with your Sceneplot cloud account"
+              }
+            >
+              <span className="editor-mode-dot" aria-hidden="true" />
+              <span>{syncModeLabel}</span>
+            </span>
+          </div>
         </div>
 
         <div className="editor-header-center" aria-live="polite">
@@ -2215,6 +2709,14 @@ export default function StoryEditor({
             <span className="tool-rail-divider" aria-hidden="true" />
 
             <RailToolButton
+              icon={<IconFileImport size={16} />}
+              label="Import script"
+              active={importOpen}
+              kickType="pop"
+              onClick={() => setImportOpen(true)}
+            />
+
+            <RailToolButton
               icon={<IconDownload size={16} />}
               label="Export JSON"
               kickType="nudge-down"
@@ -2233,7 +2735,10 @@ export default function StoryEditor({
           </nav>
 
           {/* Main React Flow Canvas */}
-          <div className={`editor-canvas-wrap ${isConnecting ? "is-connecting" : ""}`.trim()}>
+          <div
+            ref={canvasWrapRef}
+            className={`editor-canvas-wrap ${isConnecting ? "is-connecting" : ""}`.trim()}
+          >
             {/* Floating Search Bar expanding cleanly alongside the left rail */}
             {(searchOpen || Boolean(canvasQuery)) && (
               <div
@@ -2260,82 +2765,81 @@ export default function StoryEditor({
               </div>
             )}
 
-            <ReactFlow
-              nodes={displayNodes}
-              edges={displayEdges}
-              nodeTypes={nodeTypes}
-              edgeTypes={edgeTypes}
-              onInit={setRfInstance}
-              onNodesChange={handleNodesChangeWrapped}
-              onEdgesChange={handleEdgesChangeWrapped}
-              onNodeDragStart={pushHistory}
-              onConnect={onConnect}
-              onConnectStart={handleConnectStart}
-              onConnectEnd={handleConnectEnd}
-              onReconnect={onReconnect}
-              onReconnectStart={handleConnectStart}
-              onReconnectEnd={handleConnectEnd}
-              onSelectionChange={handleSelectionChange}
-              selectionOnDrag={!isSpacePanning}
-              selectionMode="partial"
-              panOnDrag={isSpacePanning ? true : [1]}
-              multiSelectionKeyCode={["Shift", "Meta", "Control"]}
-              snapToGrid={snapToGrid}
-              snapGrid={[24, 24]}
-              className={[
-                isSpacePanning ? "is-space-panning" : "",
-                isConnecting ? "is-connecting" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              onNodeClick={(e, node) => {
-                if (e.shiftKey || e.ctrlKey || e.metaKey) return;
-                setSelectedNodeId(node.id);
-                setSelectedNodeIds([node.id]);
-                setSelectedEdgeId(null);
-                setNodes((prev) =>
-                  prev.some((n) => (n.id === node.id ? !n.selected : Boolean(n.selected)))
-                    ? prev.map((n) => ({ ...n, selected: n.id === node.id }))
-                    : prev
-                );
-              }}
-              onEdgeClick={(_, edge) => {
-                handleSelectEdgeById(edge.id);
-              }}
-              onPaneClick={() => {
-                setSelectedNodeId(null);
-                setSelectedNodeIds([]);
-                setSelectedEdgeId(null);
-              }}
-              colorMode={activeThemeObj.mode}
-              fitView
-            >
-              <MarqueeSelectionWatchdog />
-              <Background
-                id="grid-minor"
-                variant={GRID_VARIANTS[activeThemeObj.grid] || BackgroundVariant.Dots}
-                gap={24}
-                size={activeThemeObj.grid === "lines" ? 1 : 1.25}
-                color="var(--dot-color)"
-              />
-              {activeThemeObj.grid === "lines" && (
+            <EditorCanvasContext.Provider value={canvasContextValue}>
+              <ReactFlow
+                nodes={displayNodes}
+                edges={displayEdges}
+                nodeTypes={nodeTypes}
+                edgeTypes={edgeTypes}
+                onInit={setRfInstance}
+                onNodesChange={handleNodesChangeWrapped}
+                onEdgesChange={handleEdgesChangeWrapped}
+                onNodeDragStart={handleNodeDragStart}
+                onNodeDragStop={handleInteractionEnd}
+                onMoveStart={handleInteractionStart}
+                onMoveEnd={handleInteractionEnd}
+                onConnect={onConnect}
+                onConnectStart={handleConnectStart}
+                onConnectEnd={handleConnectEnd}
+                onReconnect={onReconnect}
+                onReconnectStart={handleConnectStart}
+                onReconnectEnd={handleConnectEnd}
+                onSelectionChange={handleSelectionChange}
+                onlyRenderVisibleElements={true}
+                selectionOnDrag={!isSpacePanning}
+                selectionMode="partial"
+                panOnDrag={isSpacePanning ? true : PAN_ON_DRAG_MIDDLE}
+                multiSelectionKeyCode={MULTI_SELECT_KEYS}
+                snapToGrid={snapToGrid}
+                snapGrid={SNAP_GRID}
+                className={[
+                  isSpacePanning ? "is-space-panning" : "",
+                  isConnecting ? "is-connecting" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                onNodeClick={handleNodeClick}
+                onEdgeClick={handleEdgeClick}
+                onPaneClick={handlePaneClick}
+                colorMode={activeThemeObj.mode}
+                fitView
+              >
+                <MarqueeSelectionWatchdog />
                 <Background
-                  id="grid-major"
-                  variant={BackgroundVariant.Lines}
-                  gap={120}
-                  size={1}
-                  color="var(--grid-major)"
+                  id="grid-minor"
+                  variant={GRID_VARIANTS[activeThemeObj.grid] || BackgroundVariant.Dots}
+                  gap={24}
+                  size={activeThemeObj.grid === "lines" ? 1 : 1.25}
+                  color="var(--dot-color)"
                 />
-              )}
-              <CanvasDock
-                nodeCount={nodes.length}
-                edgeCount={edges.length}
-                isSpacePanning={isSpacePanning}
-              />
-              {showMinimap && (
-                <MiniMap nodeColor="var(--accent)" maskColor="rgba(0, 0, 0, 0.35)" />
-              )}
-            </ReactFlow>
+                {activeThemeObj.grid === "lines" && (
+                  <Background
+                    id="grid-major"
+                    variant={BackgroundVariant.Lines}
+                    gap={120}
+                    size={1}
+                    color="var(--grid-major)"
+                  />
+                )}
+                <CanvasDock
+                  nodeCount={sceneNodeCount}
+                  edgeCount={edges.length}
+                  isSpacePanning={isSpacePanning}
+                />
+                {showMinimap && (
+                  <MiniMap
+                    pannable={true}
+                    zoomable={true}
+                    nodeStrokeWidth={0}
+                    nodeBorderRadius={4}
+                    nodeColor={getMinimapNodeColor}
+                    maskColor="rgba(6, 10, 20, 0.58)"
+                    maskStrokeColor="rgba(240, 185, 75, 0.65)"
+                    maskStrokeWidth={1.5}
+                  />
+                )}
+              </ReactFlow>
+            </EditorCanvasContext.Provider>
           </div>
 
           {/* Collapsible Right-Hand Node & Wire Inspector */}
@@ -2376,7 +2880,11 @@ export default function StoryEditor({
                         <span className="inspector-wire-val">
                           {(() => {
                             const src = nodes.find((n) => n.id === selectedEdge.source);
-                            return src ? src.data?.title || getNodeLeadSpeaker(src.data) : selectedEdge.source;
+                            return src
+                              ? src.type === "reroute"
+                                ? "Elbow joint"
+                                : src.data?.title || getNodeLeadSpeaker(src.data)
+                              : selectedEdge.source;
                           })()}
                         </span>
                       </div>
@@ -2385,10 +2893,25 @@ export default function StoryEditor({
                         <span className="inspector-wire-val">
                           {(() => {
                             const tgt = nodes.find((n) => n.id === selectedEdge.target);
-                            return tgt ? tgt.data?.title || getNodeLeadSpeaker(tgt.data) : selectedEdge.target;
+                            return tgt
+                              ? tgt.type === "reroute"
+                                ? "Elbow joint"
+                                : tgt.data?.title || getNodeLeadSpeaker(tgt.data)
+                              : selectedEdge.target;
                           })()}
                         </span>
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleInsertRerouteOnEdge(selectedEdge.id, null)}
+                        className="btn-secondary btn-sm t-press"
+                        style={{ width: "100%", marginTop: "4px" }}
+                        title="Insert a draggable elbow joint at the midpoint of this wire (or double-click any wire)"
+                      >
+                        <IconPlus size={14} />
+                        <span>Add elbow joint</span>
+                      </button>
                     </div>
 
                     <div className="inspector-card">
@@ -2517,7 +3040,9 @@ export default function StoryEditor({
                               <NodeKindGlyph kind={n.data?.kind || "dialogue"} size={14} />
                             </span>
                             <span className="inspector-bulk-item-title">
-                              {n.data?.title || getNodeLeadSpeaker(n.data)}
+                              {n.type === "reroute"
+                                ? "Elbow joint"
+                                : n.data?.title || getNodeLeadSpeaker(n.data)}
                             </span>
                           </button>
                         ))}
@@ -2638,8 +3163,56 @@ export default function StoryEditor({
                           <kbd className="kbd">?</kbd>
                         </span>
                       </div>
+                      <div className="shortcut-tip">
+                        Tip: Double-click any wire to add an elbow joint
+                      </div>
                     </div>
                   </div>
+                ) : selectedNode.type === "reroute" ? (
+                  <>
+                    <div className="inspector-head">
+                      <h3 className="inspector-title">Wire elbow joint</h3>
+                      <button
+                        type="button"
+                        onClick={handleDeleteNode}
+                        className="btn-danger btn-sm t-press"
+                        title="Remove joint and heal wire back into a direct connection"
+                      >
+                        Remove joint
+                      </button>
+                    </div>
+
+                    <div className="inspector-card">
+                      <p className="inspector-empty-text">
+                        Drag this joint to bend wires cleanly around scene cards. Press{" "}
+                        <kbd className="kbd">Delete</kbd> to heal the wire back into a direct link.
+                      </p>
+
+                      <div className="field">
+                        <span className="field-label">Joint &amp; wire color</span>
+                        <div className="wire-swatch-grid" role="radiogroup" aria-label="Joint color">
+                          {WIRE_COLOR_PRESETS.map((preset) => {
+                            const isActive = (selectedNode.data?.color || "") === preset.value;
+                            return (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                role="radio"
+                                aria-checked={isActive}
+                                aria-label={`${preset.label} — ${preset.hint}`}
+                                title={`${preset.label} — ${preset.hint}`}
+                                onClick={() => handleUpdateRerouteColor(selectedNode.id, preset.value)}
+                                className={`wire-swatch-btn t-press ${isActive ? "is-active" : ""} ${!preset.value ? "is-default" : ""}`.trim()}
+                                style={preset.value ? { "--swatch-color": preset.value } : undefined}
+                              >
+                                <span className="wire-swatch-dot" aria-hidden="true" />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </>
                 ) : (
                   <>
                     <div className="inspector-head">
@@ -2947,6 +3520,13 @@ export default function StoryEditor({
         onAddCharacter={handleAddCharacter}
         onUpdateCharacter={handleUpdateCharacter}
         onDeleteCharacter={handleDeleteCharacter}
+      />
+
+      <ScriptImportModal
+        open={importOpen}
+        mode="editor"
+        onClose={() => setImportOpen(false)}
+        onImport={handleImportScript}
       />
     </div>
   );
