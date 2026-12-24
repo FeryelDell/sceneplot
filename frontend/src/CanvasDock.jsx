@@ -1,11 +1,13 @@
-import { Panel, useReactFlow, useViewport } from "@xyflow/react";
+import { memo } from "react";
+import { Panel, useReactFlow, useViewportStore } from "@xyflow/react";
 import { IconMaximize, IconMinus, IconPlus } from "./Icons";
 import { RollingNumber } from "./MotionPrimitives";
 
-export default function CanvasDock({ nodeCount = 0, edgeCount = 0, isSpacePanning = false }) {
+const selectZoomPercent = (state) => Math.round((state.transform?.[2] ?? 1) * 100);
+
+function CanvasDock({ nodeCount = 0, edgeCount = 0, isSpacePanning = false }) {
   const { zoomIn, zoomOut, fitView, zoomTo } = useReactFlow();
-  const { zoom } = useViewport();
-  const zoomPercent = Math.round(zoom * 100);
+  const zoomPercent = useViewportStore(selectZoomPercent);
 
   return (
     <Panel position="bottom-left">
@@ -32,7 +34,7 @@ export default function CanvasDock({ nodeCount = 0, edgeCount = 0, isSpacePannin
           onClick={() => zoomTo(1, { duration: 220 })}
           title="Reset zoom to 100%"
         >
-          <RollingNumber value={zoomPercent} suffix="%" />
+          <span className="tabular">{zoomPercent}%</span>
         </button>
 
         <button
@@ -87,3 +89,5 @@ export default function CanvasDock({ nodeCount = 0, edgeCount = 0, isSpacePannin
     </Panel>
   );
 }
+
+export default memo(CanvasDock);

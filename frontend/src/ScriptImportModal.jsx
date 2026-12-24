@@ -26,10 +26,16 @@ const STEP_TABS = [
 ];
 
 const MAX_LINES_TABS = [
-  { id: "6", label: "6" },
-  { id: "10", label: "10" },
-  { id: "unlimited", label: "Whole scene" },
+  { id: "compact", label: "Compact · ~6" },
+  { id: "balanced", label: "Balanced · ~12" },
+  { id: "unlimited", label: "Whole scenes" },
 ];
+
+function resolvePacingMaxLines(presetId) {
+  if (presetId === "compact") return 6;
+  if (presetId === "unlimited") return Infinity;
+  return 14; // Balanced: keeps <= 14 lines cohesive, splits longer scenes evenly ~12 lines
+}
 
 const IMPORT_MODE_TABS = [
   { id: "replace", label: "Replace canvas" },
@@ -78,7 +84,7 @@ export default function ScriptImportModal({
   const [isDragOver, setIsDragOver] = useState(false);
 
   // Tuning controls
-  const [maxLinesOpt, setMaxLinesOpt] = useState("10");
+  const [maxLinesOpt, setMaxLinesOpt] = useState("balanced");
   const [detectMoods, setDetectMoods] = useState(true);
   const [importMode, setImportMode] = useState("replace");
   const [storyTitle, setStoryTitle] = useState("");
@@ -101,7 +107,7 @@ export default function ScriptImportModal({
       setFileError("");
       setIsReadingFile(false);
       setIsDragOver(false);
-      setMaxLinesOpt("10");
+      setMaxLinesOpt("balanced");
       setDetectMoods(true);
       setImportMode("replace");
       setStoryTitle("");
@@ -147,7 +153,7 @@ export default function ScriptImportModal({
   // Pass 2: Live graph preview
   const previewGraph = useMemo(() => {
     if (!hasText) return null;
-    const maxLinesPerNode = maxLinesOpt === "unlimited" ? Infinity : Number(maxLinesOpt);
+    const maxLinesPerNode = resolvePacingMaxLines(maxLinesOpt);
     return buildGraphFromScript(rawText, {
       maxLinesPerNode,
       detectMoods,
@@ -229,7 +235,7 @@ export default function ScriptImportModal({
     setIsSubmitting(true);
     setFileError("");
     try {
-      const maxLinesPerNode = maxLinesOpt === "unlimited" ? Infinity : Number(maxLinesOpt);
+      const maxLinesPerNode = resolvePacingMaxLines(maxLinesOpt);
       // Generate fresh globally-unique IDs at commit time
       const fresh = buildGraphFromScript(rawText, {
         maxLinesPerNode,
@@ -525,12 +531,12 @@ export default function ScriptImportModal({
                 )}
 
                 <div className="import-tuning-block">
-                  <span className="field-label">Max lines per card</span>
+                  <span className="field-label">Card pacing</span>
                   <ElasticSegmentedTabs
                     options={MAX_LINES_TABS}
                     value={maxLinesOpt}
                     onChange={setMaxLinesOpt}
-                    ariaLabel="Maximum lines per scene card"
+                    ariaLabel="Card pacing split preset"
                     size="sm"
                   />
                 </div>
@@ -684,7 +690,9 @@ export default function ScriptImportModal({
                 </div>
 
                 <div className="import-outline-list" role="list">
-                  {(previewGraph?.nodes || []).map((node, idx) => {
+                  {(previewGraph?.nodes || [])
+                    .filter((n) => n.type !== "sceneGroup" && n.type !== "reroute")
+                    .map((node, idx) => {
                     const kind = node.data?.kind || "dialogue";
                     const beatCount = node.data?.beats?.length || 0;
                     const choices = node.data?.choices || [];

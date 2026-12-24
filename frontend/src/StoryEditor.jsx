@@ -4,6 +4,7 @@ import {
   Background,
   BackgroundVariant,
   MiniMap,
+  ViewportPortal,
   addEdge,
   reconnectEdge,
   useNodesState,
@@ -15,6 +16,9 @@ import { apiRequest } from "./api";
 import CustomEdge from "./CustomEdge";
 import DialogueNode, { NodeKindGlyph } from "./DialogueNode";
 import RerouteNode from "./RerouteNode";
+import SceneGroupNode from "./SceneGroupNode";
+import SceneStudioModal from "./SceneStudioModal";
+import MediaPositionPicker from "./MediaPositionPicker";
 import { EditorCanvasContext } from "./EditorCanvasContext";
 import ThemePicker from "./ThemePicker";
 import CanvasDock from "./CanvasDock";
@@ -23,7 +27,11 @@ import ScriptImportModal from "./ScriptImportModal";
 import { normalizeSpeakerKey } from "./scriptImporter";
 import { THEMES } from "./themes";
 import { compressImageToDataUrl } from "./imageUtils";
-import { autoLayoutHorizontal } from "./layoutUtils";
+import {
+  GROUP_FRAME_COLORS,
+  autoLayoutStoryboard,
+  estimateNodeHeight,
+} from "./layoutUtils";
 import BeatListEditor from "./BeatListEditor";
 import { createBeat, getNodeBeats, getNodeLeadSpeaker } from "./beatUtils";
 import { createBlankStarterGraph, createDemoGraph } from "./demoScript";
@@ -36,8 +44,10 @@ import {
   IconChevronsUpDown,
   IconCopy,
   IconDownload,
+  IconExpandStudio,
   IconFileImport,
   IconFileText,
+  IconFrame,
   IconGitBranch,
   IconGrid,
   IconHelpCircle,
@@ -222,6 +232,53 @@ function toChangeList(changes) {
   return Array.from(changes);
 }
 
+function getNodeHandleOffset(node, handleType, handleId, internalNode = null) {
+  if (!node) return { x: 0, y: 0 };
+  if (node.type === "reroute") return { x: 14, y: 14 };
+
+  const boundsList =
+    handleType === "source"
+      ? internalNode?.internals?.handleBounds?.source
+      : internalNode?.internals?.handleBounds?.target;
+  if (Array.isArray(boundsList) && boundsList.length > 0) {
+    const matched = handleId
+      ? boundsList.find((h) => h.id === handleId) || boundsList[0]
+      : boundsList[0];
+    if (matched && typeof matched.y === "number") {
+      return {
+        x: (matched.x || 0) + (matched.width || 0) / 2,
+        y: matched.y + (matched.height || 0) / 2,
+      };
+    }
+  }
+
+  const w = node.measured?.width || 320;
+  const h = node.measured?.height || estimateNodeHeight(node);
+  const x = handleType === "source" ? w : 0;
+
+  if (handleType === "source" && handleId) {
+    const choices = node.data?.choices || [];
+    const cIdx = choices.findIndex((c) => c.id === handleId);
+    if (cIdx >= 0) {
+      const bottomReserve = choices.length * 44 + 24;
+      return { x, y: Math.max(40, h - bottomReserve + cIdx * 44 + 22) };
+    }
+  }
+
+  return { x, y: h / 2 };
+}
+
+function NodesStoreBridge({ storeRef }) {
+  const storeApi = useReactFlowStoreApi();
+  useEffect(() => {
+    storeRef.current = storeApi?.nodesStore || null;
+    return () => {
+      storeRef.current = null;
+    };
+  }, [storeApi, storeRef]);
+  return null;
+}
+
 /**
  * Bulletproof watchdog mounted inside <ReactFlow> that clears any stuck/ghost marquee selection
  * if pointer release happens outside the pane, over floating controls, on blur, or with no buttons held.
@@ -311,6 +368,7 @@ const GRID_VARIANTS = {
 const nodeTypes = {
   dialogue: DialogueNode,
   reroute: RerouteNode,
+  sceneGroup: SceneGroupNode,
 };
 
 const EMPTY_MATCH_IDS = [];
@@ -320,6 +378,7 @@ const MULTI_SELECT_KEYS = ["Shift", "Meta", "Control"];
 const PAN_ON_DRAG_MIDDLE = [1];
 
 function getMinimapNodeColor(n) {
+  if (n.type === "sceneGroup") return "rgba(240, 185, 75, 0.14)";
   if (n.type === "reroute") return "rgba(154, 166, 188, 0.55)";
   const kind = n.data?.kind || "dialogue";
   if (kind === "narration") return "#7EA6F6";
@@ -510,6 +569,24 @@ function normalizeNodeList(rawNodes) {
         },
       };
     }
+    if (n.type === "sceneGroup") {
+      return {
+        ...n,
+        type: "sceneGroup",
+        zIndex: -10,
+        dragHandle: ".scene-group-header",
+        selectable: true,
+        data: {
+          title: n.data?.title || "Scene Group",
+          groupKey: n.data?.groupKey || "",
+          color: n.data?.color || "#F0B94B",
+          width: Math.max(240, Math.round(n.data?.width || 440)),
+          height: Math.max(180, Math.round(n.data?.height || 320)),
+          sceneCount: n.data?.sceneCount || 0,
+          branchCount: n.data?.branchCount || 0,
+        },
+      };
+    }
     const beats = getNodeBeats(n.data);
     return {
       ...n,
@@ -523,11 +600,14 @@ function normalizeNodeList(rawNodes) {
         location: n.data?.location ?? "",
         audioCue: n.data?.audioCue ?? "",
         image: n.data?.image ?? "",
+        ...(n.data?.imagePosition ? { imagePosition: n.data.imagePosition } : {}),
         tags: Array.isArray(n.data?.tags) ? n.data.tags : [],
         notes: n.data?.notes ?? "",
         collapsed: Boolean(n.data?.collapsed),
         beats,
         choices: n.data?.choices ?? [],
+        ...(n.data?.groupKey ? { groupKey: n.data.groupKey } : {}),
+        ...(n.data?.groupLabel ? { groupLabel: n.data.groupLabel } : {}),
       },
     };
   });
@@ -585,6 +665,7 @@ export default function StoryEditor({
 
   const [castOpen, setCastOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [studioNodeId, setStudioNodeId] = useState(null);
   const [rfInstance, setRfInstance] = useState(null);
   const [hydratedKey, setHydratedKey] = useState(null);
 
@@ -613,6 +694,10 @@ export default function StoryEditor({
 
   const addMenuContainerRef = useRef(null);
   const canvasWrapRef = useRef(null);
+  const groupDragRef = useRef(null);
+  const magneticSnapRef = useRef(null);
+  const alignGuideRef = useRef(null);
+  const nodesStoreRef = useRef(null);
   const inspectorPaneRef = useRef(null);
   const tabScrollMapRef = useRef({});
   const editTickRef = useRef(0);
@@ -811,6 +896,11 @@ export default function StoryEditor({
         if (hasRerouteRemoval) {
           setEdges((prev) => healEdgesForRemovedReroutes(removedSet, currentNodes, prev));
         }
+        setSelectedNodeId((prev) => (prev && removedSet.has(prev) ? null : prev));
+        setSelectedNodeIds((prev) =>
+          prev.some((id) => removedSet.has(id)) ? prev.filter((id) => !removedSet.has(id)) : prev
+        );
+        setStudioNodeId((prev) => (prev && removedSet.has(prev) ? null : prev));
       }
       onNodesChange(changes);
       const hasMutation = changeList.some(
@@ -826,8 +916,15 @@ export default function StoryEditor({
   const handleEdgesChangeWrapped = useCallback(
     (changes) => {
       const changeList = toChangeList(changes);
+      const removedEdgeIds = changeList
+        .filter((c) => c?.type === "remove")
+        .map((c) => c.id);
+      if (removedEdgeIds.length > 0) {
+        const removedSet = new Set(removedEdgeIds);
+        setSelectedEdgeId((prev) => (prev && removedSet.has(prev) ? null : prev));
+      }
       onEdgesChange(changes);
-      const hasMutation = changeList.some((c) => c?.type === "remove");
+      const hasMutation = removedEdgeIds.length > 0;
       if (hasMutation) {
         markDirty("Unsaved changes");
       }
@@ -867,9 +964,15 @@ export default function StoryEditor({
 
   function handleAutoArrange() {
     pushHistory();
-    setNodes((prev) => autoLayoutHorizontal(prev, edges));
-    markDirty("Graph arranged");
-    setTimeout(() => rfInstance?.fitView({ padding: 0.2, duration: 300 }), 40);
+    const { nodes: arrangedNodes, edges: arrangedEdges } = autoLayoutStoryboard(nodes, edges, {
+      createGroups: false,
+    });
+    setNodes(arrangedNodes);
+    setEdges(arrangedEdges);
+    markDirty("Storyboard arranged");
+    setTimeout(() => {
+      rfInstance?.fitView({ padding: 0.18, duration: 300 });
+    }, 40);
   }
 
   function handleExportJson() {
@@ -927,6 +1030,9 @@ export default function StoryEditor({
     }
 
     const remappedNodes = (importedNodes || []).map((n) => {
+      if (n.type === "reroute" || n.type === "sceneGroup") {
+        return { ...n, selected: false };
+      }
       const remappedBeats = getNodeBeats(n.data).map((b) => {
         const nextCharId = b.characterId ? charIdRemap.get(b.characterId) || b.characterId : "";
         return { ...b, characterId: nextCharId };
@@ -1178,8 +1284,157 @@ export default function StoryEditor({
     markDirty("Unsaved changes");
   }
 
-  // Topology-only visibility key: ignores position/selected so dragging triggers ZERO BFS
+  const handleDeleteGroupFrame = useCallback(
+    (groupId) => {
+      if (!groupId) return;
+      pushHistory();
+      setNodes((prev) => prev.filter((n) => n.id !== groupId));
+      setSelectedNodeId((prev) => (prev === groupId ? null : prev));
+      setSelectedNodeIds((prev) => prev.filter((id) => id !== groupId));
+      markDirty("Group frame removed");
+    },
+    [pushHistory, setNodes, markDirty]
+  );
+
+  const handleResizeGroupStart = useCallback(() => {
+    canvasWrapRef.current?.classList.add("is-interacting");
+    pushHistory();
+  }, [pushHistory]);
+
+  const handleResizeGroup = useCallback(
+    (groupId, rect) => {
+      if (!groupId || !rect) return;
+      const shouldSnap = Boolean(latestRef.current.snapToGrid);
+      const grid = 24;
+      let { x, y, width, height } = rect;
+
+      if (shouldSnap) {
+        const dir = rect.dir || "";
+        if (dir.includes("w") && typeof rect.anchorRight === "number") {
+          const snappedX = Math.round(x / grid) * grid;
+          width = Math.max(260, rect.anchorRight - snappedX);
+          x = rect.anchorRight - width;
+        } else if (dir.includes("e")) {
+          width = Math.max(260, Math.round(width / grid) * grid);
+        }
+
+        if (dir.includes("n") && typeof rect.anchorBottom === "number") {
+          const snappedY = Math.round(y / grid) * grid;
+          height = Math.max(180, rect.anchorBottom - snappedY);
+          y = rect.anchorBottom - height;
+        } else if (dir.includes("s")) {
+          height = Math.max(180, Math.round(height / grid) * grid);
+        }
+      }
+
+      const finalX = Math.round(x);
+      const finalY = Math.round(y);
+      const finalW = Math.max(260, Math.round(width));
+      const finalH = Math.max(180, Math.round(height));
+
+      setNodes((prev) =>
+        prev.map((n) =>
+          n.id === groupId
+            ? {
+                ...n,
+                position: { x: finalX, y: finalY },
+                data: {
+                  ...n.data,
+                  width: finalW,
+                  height: finalH,
+                },
+              }
+            : n
+        )
+      );
+    },
+    [setNodes]
+  );
+
+  const handleResizeGroupEnd = useCallback(() => {
+    canvasWrapRef.current?.classList.remove("is-interacting");
+    markDirty("Group frame resized");
+  }, [markDirty]);
+
+  function handleAddGroupFrame() {
+    pushHistory();
+    setAddMenuOpen(false);
+    const stamp = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+    const groupId = `group-${stamp}`;
+    const existingGroupCount = nodes.filter((n) => n.type === "sceneGroup").length;
+    const color = GROUP_FRAME_COLORS[existingGroupCount % GROUP_FRAME_COLORS.length];
+
+    const selectedIdSet = new Set(selectedNodeIds);
+    const selectedSceneCards = nodes.filter(
+      (n) =>
+        selectedIdSet.has(n.id) &&
+        n.type !== "sceneGroup" &&
+        n.type !== "reroute"
+    );
+
+    let gx = 60;
+    let gy = 60;
+    let gw = 460;
+    let gh = 340;
+    let title = `Group ${existingGroupCount + 1}`;
+    let sceneCount = 0;
+    let branchCount = 0;
+
+    if (selectedSceneCards.length > 0) {
+      const minX = Math.min(...selectedSceneCards.map((n) => n.position?.x || 0));
+      const minY = Math.min(...selectedSceneCards.map((n) => n.position?.y || 0));
+      const maxX = Math.max(...selectedSceneCards.map((n) => (n.position?.x || 0) + 320));
+      const maxY = Math.max(
+        ...selectedSceneCards.map((n) => (n.position?.y || 0) + estimateNodeHeight(n))
+      );
+      gx = Math.round(minX - 40);
+      gy = Math.round(minY - 64);
+      gw = Math.round(maxX - minX + 80);
+      gh = Math.round(maxY - minY + 104);
+      title = selectedSceneCards[0].data?.title || title;
+      sceneCount = selectedSceneCards.length;
+      branchCount = selectedSceneCards.filter((n) => (n.data?.choices?.length || 0) > 0).length;
+    } else if (rfInstance?.screenToFlowPosition) {
+      const center = rfInstance.screenToFlowPosition({
+        x: window.innerWidth * 0.42,
+        y: window.innerHeight * 0.48,
+      });
+      gx = Math.round(center.x - gw / 2);
+      gy = Math.round(center.y - gh / 2);
+    }
+
+    const newGroup = {
+      id: groupId,
+      type: "sceneGroup",
+      zIndex: -10,
+      dragHandle: ".scene-group-header",
+      selectable: true,
+      selected: true,
+      position: { x: gx, y: gy },
+      data: {
+        title,
+        groupKey: "",
+        color,
+        width: gw,
+        height: gh,
+        sceneCount,
+        branchCount,
+      },
+    };
+
+    setNodes((prev) => [
+      newGroup,
+      ...prev.map((n) => (n.selected ? { ...n, selected: false } : n)),
+    ]);
+    setSelectedNodeId(groupId);
+    setSelectedNodeIds([groupId]);
+    setSelectedEdgeId(null);
+    markDirty("Group frame added");
+  }
+
+  // Topology-only visibility key: ignores position/selected and sceneGroup frames so dragging triggers ZERO BFS
   const visibilityKey = `${nodes
+    .filter((n) => n.type !== "sceneGroup")
     .map((n) => `${n.id}\t${n.type === "reroute" ? 1 : 0}\t${n.data?.collapsed ? 1 : 0}`)
     .join("\n")}\x1e${edges.map((e) => `${e.id}\t${e.source}\t${e.target}`).join("\n")}`;
 
@@ -1195,7 +1450,7 @@ export default function StoryEditor({
     if (!hasSearch) return EMPTY_MATCH_IDS;
     return nodes
       .filter((n) => {
-        if (n.type === "reroute") return false;
+        if (n.type === "reroute" || n.type === "sceneGroup") return false;
         const data = n.data || {};
         const beats = getNodeBeats(data);
         const haystack = [
@@ -1287,11 +1542,35 @@ export default function StoryEditor({
     return { castById: byId, castByName: byName };
   }, [cast]);
 
+  // Memoized choice-handle -> wire-color map keyed strictly by edge color signature (never rebuilt on node drag/pan/zoom)
+  const choiceWireColorKey = useMemo(() => {
+    const parts = [];
+    for (const e of edges) {
+      if (e.sourceHandle && e.data?.color) {
+        parts.push(`${e.source}:${e.sourceHandle}=${e.data.color}`);
+      }
+    }
+    return parts.join("|");
+  }, [edges]);
+
+  const choiceWireColors = useMemo(() => {
+    const map = new Map();
+    if (!choiceWireColorKey) return map;
+    for (const entry of choiceWireColorKey.split("|")) {
+      const eqIdx = entry.indexOf("=");
+      if (eqIdx > 0) {
+        map.set(entry.slice(0, eqIdx), entry.slice(eqIdx + 1));
+      }
+    }
+    return map;
+  }, [choiceWireColorKey]);
+
   const canvasContextValue = useMemo(
     () => ({
       cast,
       castById,
       castByName,
+      choiceWireColors,
       descendantCounts,
       searchMatchSet: matchingIdSet,
       activeMatchNodeId,
@@ -1300,11 +1579,16 @@ export default function StoryEditor({
       onQuickAddConnected: handleQuickAddConnected,
       onSelectEdge: handleSelectEdgeById,
       onInsertReroute: handleInsertRerouteOnEdge,
+      onDeleteGroup: handleDeleteGroupFrame,
+      onResizeGroupStart: handleResizeGroupStart,
+      onResizeGroup: handleResizeGroup,
+      onResizeGroupEnd: handleResizeGroupEnd,
     }),
     [
       cast,
       castById,
       castByName,
+      choiceWireColors,
       descendantCounts,
       matchingIdSet,
       activeMatchNodeId,
@@ -1313,6 +1597,10 @@ export default function StoryEditor({
       handleQuickAddConnected,
       handleSelectEdgeById,
       handleInsertRerouteOnEdge,
+      handleDeleteGroupFrame,
+      handleResizeGroupStart,
+      handleResizeGroup,
+      handleResizeGroupEnd,
     ]
   );
 
@@ -1320,6 +1608,7 @@ export default function StoryEditor({
   const displayNodes = useMemo(() => {
     if (hiddenNodeIds.size === 0) return nodes;
     return nodes.map((n) => {
+      if (n.type === "sceneGroup") return n;
       const shouldHide = hiddenNodeIds.has(n.id);
       return Boolean(n.hidden) === shouldHide ? n : { ...n, hidden: shouldHide };
     });
@@ -1333,31 +1622,288 @@ export default function StoryEditor({
     });
   }, [edges, hiddenEdgeIds]);
 
+  const interactEndTimerRef = useRef(null);
+
   // Zero-re-render DOM class toggle pausing ambient animations during drag / pan / zoom
   const handleInteractionStart = useCallback(() => {
+    if (interactEndTimerRef.current) {
+      window.clearTimeout(interactEndTimerRef.current);
+      interactEndTimerRef.current = null;
+    }
     canvasWrapRef.current?.classList.add("is-interacting");
   }, []);
 
   const handleInteractionEnd = useCallback(() => {
+    if (interactEndTimerRef.current) {
+      window.clearTimeout(interactEndTimerRef.current);
+      interactEndTimerRef.current = null;
+    }
     canvasWrapRef.current?.classList.remove("is-interacting");
   }, []);
 
-  const handleNodeDragStart = useCallback(() => {
-    handleInteractionStart();
-    pushHistory();
-  }, [handleInteractionStart, pushHistory]);
+  // Debounce removing .is-interacting across consecutive scroll-wheel zoom notches
+  const handleMoveEnd = useCallback(() => {
+    if (interactEndTimerRef.current) {
+      window.clearTimeout(interactEndTimerRef.current);
+    }
+    interactEndTimerRef.current = window.setTimeout(() => {
+      interactEndTimerRef.current = null;
+      canvasWrapRef.current?.classList.remove("is-interacting");
+    }, 180);
+  }, []);
+
+  const hideAlignGuide = useCallback(() => {
+    const el = alignGuideRef.current;
+    if (el) el.style.display = "none";
+  }, []);
+
+  const showAlignGuide = useCallback((y, x1, x2) => {
+    const el = alignGuideRef.current;
+    if (!el) return;
+    const left = Math.min(x1, x2);
+    const width = Math.max(24, Math.abs(x2 - x1));
+    el.style.display = "block";
+    el.style.top = `${Math.round(y)}px`;
+    el.style.left = `${Math.round(left)}px`;
+    el.style.width = `${Math.round(width)}px`;
+  }, []);
+
+  const handleNodeDragStart = useCallback(
+    (_, draggedNode) => {
+      handleInteractionStart();
+      pushHistory();
+      hideAlignGuide();
+      magneticSnapRef.current = null;
+
+      if (draggedNode?.type === "sceneGroup") {
+        const currentNodes = latestRef.current.nodes || [];
+        const gx = draggedNode.position?.x || 0;
+        const gy = draggedNode.position?.y || 0;
+        const gw = draggedNode.data?.width || 440;
+        const gh = draggedNode.data?.height || 320;
+        const enclosed = new Set();
+
+        for (const n of currentNodes) {
+          if (n.type === "sceneGroup" || n.id === draggedNode.id) continue;
+          const w = n.type === "reroute" ? 28 : 320;
+          const h = n.type === "reroute" ? 28 : estimateNodeHeight(n);
+          const cx = (n.position?.x || 0) + w / 2;
+          const cy = (n.position?.y || 0) + h / 2;
+          if (cx >= gx && cx <= gx + gw && cy >= gy && cy <= gy + gh) {
+            enclosed.add(n.id);
+          }
+        }
+
+        groupDragRef.current = {
+          groupId: draggedNode.id,
+          lastX: gx,
+          lastY: gy,
+          childIds: enclosed,
+        };
+      } else {
+        groupDragRef.current = null;
+
+        // Pre-compute connected neighbor handle centers ONCE at drag start for 60 FPS magnetic snap
+        const currentNodes = latestRef.current.nodes || [];
+        const currentEdges = latestRef.current.edges || [];
+        const nodeById = new Map(currentNodes.map((n) => [n.id, n]));
+        const nodeLookup = nodesStoreRef.current?.getState?.()?.nodeLookup || null;
+        const targets = [];
+
+        for (const e of currentEdges) {
+          if (e.source === draggedNode.id && e.target !== draggedNode.id) {
+            const tgt = nodeById.get(e.target);
+            if (!tgt || tgt.type === "sceneGroup") continue;
+            const dragOff = getNodeHandleOffset(
+              draggedNode,
+              "source",
+              e.sourceHandle,
+              nodeLookup?.get(draggedNode.id)
+            );
+            const nbOff = getNodeHandleOffset(tgt, "target", null, nodeLookup?.get(tgt.id));
+            const neighborY = (tgt.position?.y || 0) + nbOff.y;
+            const neighborX = (tgt.position?.x || 0) + nbOff.x;
+            targets.push({
+              snapPosY: neighborY - dragOff.y,
+              lineY: neighborY,
+              neighborX,
+              dragOffX: dragOff.x,
+            });
+          } else if (e.target === draggedNode.id && e.source !== draggedNode.id) {
+            const src = nodeById.get(e.source);
+            if (!src || src.type === "sceneGroup") continue;
+            const dragOff = getNodeHandleOffset(
+              draggedNode,
+              "target",
+              null,
+              nodeLookup?.get(draggedNode.id)
+            );
+            const nbOff = getNodeHandleOffset(
+              src,
+              "source",
+              e.sourceHandle,
+              nodeLookup?.get(src.id)
+            );
+            const neighborY = (src.position?.y || 0) + nbOff.y;
+            const neighborX = (src.position?.x || 0) + nbOff.x;
+            targets.push({
+              snapPosY: neighborY - dragOff.y,
+              lineY: neighborY,
+              neighborX,
+              dragOffX: dragOff.x,
+            });
+          }
+        }
+
+        if (targets.length > 0) {
+          magneticSnapRef.current = {
+            nodeId: draggedNode.id,
+            targets,
+            activeSnapY: null,
+          };
+        }
+      }
+    },
+    [handleInteractionStart, pushHistory, hideAlignGuide]
+  );
+
+  const handleNodeDrag = useCallback(
+    (event, draggedNode) => {
+      const activeGroup = groupDragRef.current;
+      if (activeGroup && draggedNode && activeGroup.groupId === draggedNode.id) {
+        const nx = draggedNode.position?.x || 0;
+        const ny = draggedNode.position?.y || 0;
+        const dx = nx - activeGroup.lastX;
+        const dy = ny - activeGroup.lastY;
+        if (dx === 0 && dy === 0) return;
+
+        activeGroup.lastX = nx;
+        activeGroup.lastY = ny;
+        if (activeGroup.childIds.size === 0) return;
+
+        setNodes((prev) =>
+          prev.map((n) =>
+            activeGroup.childIds.has(n.id)
+              ? {
+                  ...n,
+                  position: {
+                    x: (n.position?.x || 0) + dx,
+                    y: (n.position?.y || 0) + dy,
+                  },
+                }
+              : n
+          )
+        );
+        return;
+      }
+
+      // Magnetic Handle Alignment Snap (±14px, Alt bypasses)
+      const snapCtx = magneticSnapRef.current;
+      if (!snapCtx || !draggedNode || snapCtx.nodeId !== draggedNode.id) return;
+
+      if (event?.altKey) {
+        snapCtx.activeSnapY = null;
+        hideAlignGuide();
+        return;
+      }
+
+      const currY = draggedNode.position?.y || 0;
+      const currX = draggedNode.position?.x || 0;
+      let bestTarget = null;
+      let bestDelta = 14.01;
+
+      for (const t of snapCtx.targets) {
+        const delta = Math.abs(currY - t.snapPosY);
+        if (delta <= 14 && delta < bestDelta) {
+          bestDelta = delta;
+          bestTarget = t;
+        }
+      }
+
+      if (bestTarget) {
+        const snappedY = Math.round(bestTarget.snapPosY);
+        snapCtx.activeSnapY = snappedY;
+        showAlignGuide(bestTarget.lineY, currX + bestTarget.dragOffX, bestTarget.neighborX);
+
+        if (Math.abs(currY - snappedY) > 0.25) {
+          setNodes((prev) =>
+            prev.map((n) =>
+              n.id === draggedNode.id
+                ? { ...n, position: { x: currX, y: snappedY } }
+                : n
+            )
+          );
+        }
+      } else {
+        snapCtx.activeSnapY = null;
+        hideAlignGuide();
+      }
+    },
+    [setNodes, showAlignGuide, hideAlignGuide]
+  );
+
+  const handleNodeDragStop = useCallback(
+    (_, draggedNode) => {
+      const snapCtx = magneticSnapRef.current;
+      if (
+        snapCtx &&
+        draggedNode &&
+        snapCtx.nodeId === draggedNode.id &&
+        snapCtx.activeSnapY !== null
+      ) {
+        const lockY = snapCtx.activeSnapY;
+        const currX = draggedNode.position?.x || 0;
+        setNodes((prev) =>
+          prev.map((n) =>
+            n.id === draggedNode.id && Math.abs((n.position?.y || 0) - lockY) > 0.25
+              ? { ...n, position: { x: currX, y: lockY } }
+              : n
+          )
+        );
+      }
+
+      groupDragRef.current = null;
+      magneticSnapRef.current = null;
+      hideAlignGuide();
+      handleInteractionEnd();
+    },
+    [setNodes, hideAlignGuide, handleInteractionEnd]
+  );
 
   useEffect(() => {
     function clearInteracting() {
+      groupDragRef.current = null;
+      magneticSnapRef.current = null;
+      hideAlignGuide();
+      if (interactEndTimerRef.current) {
+        window.clearTimeout(interactEndTimerRef.current);
+        interactEndTimerRef.current = null;
+      }
       canvasWrapRef.current?.classList.remove("is-interacting");
     }
     window.addEventListener("blur", clearInteracting);
     window.addEventListener("pointerup", clearInteracting);
     return () => {
+      if (interactEndTimerRef.current) {
+        window.clearTimeout(interactEndTimerRef.current);
+        interactEndTimerRef.current = null;
+      }
       window.removeEventListener("blur", clearInteracting);
       window.removeEventListener("pointerup", clearInteracting);
     };
-  }, []);
+  }, [hideAlignGuide]);
+
+  const handleNodeDoubleClick = useCallback(
+    (e, node) => {
+      if (!node || node.type === "reroute" || node.type === "sceneGroup") return;
+      if (e?.target?.closest?.("button, input, textarea, select, .react-flow__handle")) return;
+      setSelectedNodeId(node.id);
+      setSelectedNodeIds([node.id]);
+      setSelectedEdgeId(null);
+      setStudioNodeId(node.id);
+    },
+    []
+  );
 
   const handleNodeClick = useCallback(
     (e, node) => {
@@ -1391,9 +1937,50 @@ export default function StoryEditor({
   }, []);
 
   const sceneNodeCount = useMemo(
-    () => nodes.filter((n) => n.type !== "reroute").length,
+    () => nodes.filter((n) => n.type !== "reroute" && n.type !== "sceneGroup").length,
     [nodes]
   );
+
+  // Scene Studio modal target + adjacent connected Prev/Next scenes (transparently stepping through reroutes)
+  const studioNode = useMemo(
+    () => (studioNodeId ? nodes.find((n) => n.id === studioNodeId && n.type !== "reroute" && n.type !== "sceneGroup") || null : null),
+    [studioNodeId, nodes]
+  );
+
+  const { studioPrevNode, studioNextNode } = useMemo(() => {
+    if (!studioNode) return { studioPrevNode: null, studioNextNode: null };
+    const nodeById = new Map(nodes.map((n) => [n.id, n]));
+
+    function findConnectedScene(startId, direction) {
+      const visited = new Set([startId]);
+      const queue = [startId];
+      while (queue.length > 0) {
+        const curr = queue.shift();
+        const stepEdges =
+          direction === "prev"
+            ? edges.filter((e) => e.target === curr)
+            : edges.filter((e) => e.source === curr);
+        for (const e of stepEdges) {
+          const nextId = direction === "prev" ? e.source : e.target;
+          if (visited.has(nextId)) continue;
+          visited.add(nextId);
+          const candidate = nodeById.get(nextId);
+          if (!candidate || candidate.type === "sceneGroup") continue;
+          if (candidate.type === "reroute") {
+            queue.push(nextId);
+          } else {
+            return candidate;
+          }
+        }
+      }
+      return null;
+    }
+
+    return {
+      studioPrevNode: findConnectedScene(studioNode.id, "prev"),
+      studioNextNode: findConnectedScene(studioNode.id, "next"),
+    };
+  }, [studioNode, nodes, edges]);
 
   const selectedNode =
     selectedNodeId && !hiddenNodeIds.has(selectedNodeId)
@@ -1440,13 +2027,18 @@ export default function StoryEditor({
     [pushHistory, setEdges, markDirty]
   );
 
-  function updateSelectedNodeData(updater) {
+  function updateNodeDataById(targetId, updater) {
+    if (!targetId) return;
     setNodes((prev) =>
       prev.map((node) =>
-        node.id === selectedNodeId ? { ...node, data: updater(node.data) } : node
+        node.id === targetId ? { ...node, data: updater(node.data) } : node
       )
     );
     markDirty("Unsaved changes");
+  }
+
+  function updateSelectedNodeData(updater) {
+    updateNodeDataById(selectedNodeId, updater);
   }
 
   function findNonOverlappingY(targetX, preferredY, existingNodes, minSep = 380) {
@@ -1631,32 +2223,33 @@ export default function StoryEditor({
     markDirty("Scene added");
   }
 
-  // Spawn horizontally to the right of the selected node, or near the current viewport center
+  // Always spawn new nodes dead-center in the visible canvas viewport
   function handleAddNode(template = "blank") {
     pushHistory();
     setAddMenuOpen(false);
     const id = `node-${Date.now()}`;
-    let x = 120 + nodes.length * 40;
-    let y = 140 + (nodes.length % 3) * 180;
 
-    if (selectedNode) {
-      const outgoingEdges = edges.filter((e) => e.source === selectedNode.id);
-      const siblingNodes = outgoingEdges
-        .map((e) => nodes.find((n) => n.id === e.target))
-        .filter(Boolean);
-      x = selectedNode.position.x + 420;
-      const preferredY =
-        siblingNodes.length > 0
-          ? Math.max(...siblingNodes.map((n) => n.position.y)) + 380
-          : selectedNode.position.y;
-      y = findNonOverlappingY(x, preferredY, nodes, 380);
-    } else if (rfInstance?.screenToFlowPosition) {
-      const centerFlow = rfInstance.screenToFlowPosition({
-        x: window.innerWidth * 0.42,
-        y: window.innerHeight * 0.48,
-      });
-      x = centerFlow.x - 160;
-      y = findNonOverlappingY(x, centerFlow.y - 90, nodes, 360);
+    const rect = canvasWrapRef.current?.getBoundingClientRect();
+    const screenX = rect ? rect.left + rect.width / 2 : window.innerWidth * 0.45;
+    const screenY = rect ? rect.top + rect.height / 2 : window.innerHeight * 0.5;
+    const centerFlow = rfInstance?.screenToFlowPosition
+      ? rfInstance.screenToFlowPosition({ x: screenX, y: screenY })
+      : { x: 240, y: 180 };
+
+    let x = Math.round(centerFlow.x - 160);
+    let y = Math.round(centerFlow.y - 95);
+
+    // Subtle cascade only when tapping N repeatedly at the exact same spot
+    while (
+      nodes.some(
+        (n) =>
+          n.type !== "sceneGroup" &&
+          Math.abs((n.position?.x || 0) - x) <= 8 &&
+          Math.abs((n.position?.y || 0) - y) <= 8
+      )
+    ) {
+      x += 20;
+      y += 20;
     }
 
     const newNode = createTemplateSceneNode(id, x, y, nodes.length + 1, template);
@@ -1680,25 +2273,25 @@ export default function StoryEditor({
     rfInstance?.fitView({ padding: 0.2, duration: 280 });
   }
 
-  function handleAddChoice() {
+  function handleAddChoice(targetId = selectedNodeId) {
     const newChoice = { id: `choice-${Date.now()}`, text: "New player choice..." };
-    updateSelectedNodeData((d) => ({
+    updateNodeDataById(targetId, (d) => ({
       ...d,
       choices: [...(d.choices || []), newChoice],
     }));
   }
 
-  function handleChoiceTextChange(choiceId, text) {
-    updateSelectedNodeData((d) => ({
+  function handleChoiceTextChange(choiceId, text, targetId = selectedNodeId) {
+    updateNodeDataById(targetId, (d) => ({
       ...d,
-      choices: d.choices.map((c) => (c.id === choiceId ? { ...c, text } : c)),
+      choices: (d.choices || []).map((c) => (c.id === choiceId ? { ...c, text } : c)),
     }));
   }
 
-  function handleChoiceConditionChange(choiceId, condition) {
-    updateSelectedNodeData((d) => ({
+  function handleChoiceConditionChange(choiceId, condition, targetId = selectedNodeId) {
+    updateNodeDataById(targetId, (d) => ({
       ...d,
-      choices: d.choices.map((c) => (c.id === choiceId ? { ...c, condition } : c)),
+      choices: (d.choices || []).map((c) => (c.id === choiceId ? { ...c, condition } : c)),
     }));
   }
 
@@ -1716,13 +2309,13 @@ export default function StoryEditor({
     }
   }
 
-  function handleDeleteChoice(choiceId) {
-    updateSelectedNodeData((d) => ({
+  function handleDeleteChoice(choiceId, targetId = selectedNodeId) {
+    updateNodeDataById(targetId, (d) => ({
       ...d,
-      choices: d.choices.filter((c) => c.id !== choiceId),
+      choices: (d.choices || []).filter((c) => c.id !== choiceId),
     }));
     setEdges((prev) =>
-      prev.filter((e) => !(e.source === selectedNodeId && e.sourceHandle === choiceId))
+      prev.filter((e) => !(e.source === targetId && e.sourceHandle === choiceId))
     );
   }
 
@@ -1773,6 +2366,27 @@ export default function StoryEditor({
           },
         };
       }
+      if (n.type === "sceneGroup") {
+        return {
+          id: n.id,
+          type: "sceneGroup",
+          zIndex: -10,
+          dragHandle: ".scene-group-header",
+          position: {
+            x: Math.round(n.position?.x || 0),
+            y: Math.round(n.position?.y || 0),
+          },
+          data: {
+            title: n.data?.title || "Scene Group",
+            groupKey: n.data?.groupKey || "",
+            color: n.data?.color || "#F0B94B",
+            width: Math.round(n.data?.width || 440),
+            height: Math.round(n.data?.height || 320),
+            sceneCount: n.data?.sceneCount || 0,
+            branchCount: n.data?.branchCount || 0,
+          },
+        };
+      }
       const beats = getNodeBeats(n.data).map((b) => ({
         id: b.id,
         type: b.type || "dialogue",
@@ -1797,6 +2411,7 @@ export default function StoryEditor({
           location: n.data?.location ?? "",
           audioCue: n.data?.audioCue ?? "",
           image: n.data?.image ?? "",
+          ...(n.data?.imagePosition ? { imagePosition: n.data.imagePosition } : {}),
           tags: Array.isArray(n.data?.tags) ? [...n.data.tags] : [],
           notes: n.data?.notes ?? "",
           collapsed: Boolean(n.data?.collapsed),
@@ -1834,7 +2449,7 @@ export default function StoryEditor({
     const referencedCharIds = new Set();
     const referencedNames = new Set();
     cleanedNodes.forEach((n) => {
-      if (n.type === "reroute") return;
+      if (n.type === "reroute" || n.type === "sceneGroup") return;
       if (n.data.characterId) referencedCharIds.add(n.data.characterId);
       if (n.data.speaker) referencedNames.add(n.data.speaker.trim().toLowerCase());
       n.data.beats.forEach((b) => {
@@ -2066,6 +2681,25 @@ export default function StoryEditor({
           },
         };
       }
+      if (n.type === "sceneGroup") {
+        const newNodeId = `group-${stamp}-${nIdx}`;
+        nodeIdMap.set(n.id, newNodeId);
+        return {
+          ...n,
+          id: newNodeId,
+          type: "sceneGroup",
+          zIndex: -10,
+          dragHandle: ".scene-group-header",
+          selected: true,
+          position: {
+            x: Math.round((n.position?.x || 0) + offsetX),
+            y: Math.round((n.position?.y || 0) + offsetY),
+          },
+          data: {
+            ...n.data,
+          },
+        };
+      }
       const newNodeId = `node-${stamp}-${nIdx}`;
       nodeIdMap.set(n.id, newNodeId);
 
@@ -2209,11 +2843,14 @@ export default function StoryEditor({
     selectedEdgeId,
     castOpen,
     importOpen,
+    snapToGrid,
     isDirty,
     savePhase,
     handleSave,
     handleUndo,
     handleRedo,
+    pushHistory,
+    markDirty,
     handleAddNode,
     handleFitCanvasView,
     handleDeleteSelectedEdge,
@@ -2305,32 +2942,78 @@ export default function StoryEditor({
         return;
       }
 
-      // Single-key canvas shortcuts (N = New scene, F = Fit view, / = Search, ? = Field Manual, Delete/Backspace = Delete selected wire)
+      // Single-key canvas shortcuts (N = New scene, F = Fit view, / = Search, ? = Field Manual, Delete/Backspace = Delete selection)
       if (e.altKey || e.repeat) return;
       if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return;
-      if (latestRef.current.castOpen || document.querySelector('[role="dialog"]')) return;
-
-      if ((e.key === "Delete" || e.key === "Backspace") && latestRef.current.selectedEdgeId) {
-        e.preventDefault();
-        latestRef.current.handleDeleteSelectedEdge?.();
+      if (
+        latestRef.current.castOpen ||
+        latestRef.current.importOpen ||
+        document.querySelector('[role="dialog"]')
+      ) {
         return;
       }
 
       if (e.key === "Delete" || e.key === "Backspace") {
-        const curNodes = latestRef.current.nodes || [];
-        const selIds = latestRef.current.selectedNodeIds || [];
-        const selId = latestRef.current.selectedNodeId;
-        const activeIds = selIds.length > 0 ? selIds : selId ? [selId] : [];
-        const hasReroute = activeIds.some(
-          (id) => curNodes.find((n) => n.id === id)?.type === "reroute"
-        );
-        if (hasReroute) {
+        const curEdges = latestRef.current.edges || [];
+        const selectedEdgeIds = new Set();
+        if (latestRef.current.selectedEdgeId) {
+          selectedEdgeIds.add(latestRef.current.selectedEdgeId);
+        }
+        for (const edge of curEdges) {
+          if (edge.selected) selectedEdgeIds.add(edge.id);
+        }
+
+        if (selectedEdgeIds.size > 0) {
           e.preventDefault();
-          if (activeIds.length > 1) {
-            latestRef.current.handleDeleteSelectedNodes?.();
-          } else {
-            latestRef.current.handleDeleteNode?.();
+          latestRef.current.pushHistory();
+          setEdges((prev) => prev.filter((edge) => !selectedEdgeIds.has(edge.id)));
+          setSelectedEdgeId(null);
+          latestRef.current.markDirty(
+            selectedEdgeIds.size === 1 ? "Wire deleted" : `Deleted ${selectedEdgeIds.size} wires`
+          );
+          return;
+        }
+
+        const curNodes = latestRef.current.nodes || [];
+        const hiddenIds = latestRef.current.hiddenNodeIds || EMPTY_MATCH_SET;
+        const nodeIdSet = new Set(curNodes.map((n) => n.id));
+        const deleteSet = new Set();
+
+        for (const id of latestRef.current.selectedNodeIds || []) {
+          if (nodeIdSet.has(id)) deleteSet.add(id);
+        }
+        if (latestRef.current.selectedNodeId && nodeIdSet.has(latestRef.current.selectedNodeId)) {
+          deleteSet.add(latestRef.current.selectedNodeId);
+        }
+        for (const n of curNodes) {
+          if (n.selected && !n.hidden && (n.type === "sceneGroup" || !hiddenIds.has(n.id))) {
+            deleteSet.add(n.id);
           }
+        }
+
+        const idsToDelete = Array.from(deleteSet);
+        if (idsToDelete.length > 0) {
+          e.preventDefault();
+          latestRef.current.pushHistory();
+          const deletedNodes = curNodes.filter((n) => deleteSet.has(n.id));
+          setNodes((prev) => prev.filter((n) => !deleteSet.has(n.id)));
+          setEdges((prev) => healEdgesForRemovedReroutes(deleteSet, curNodes, prev));
+          setSelectedNodeId(null);
+          setSelectedNodeIds([]);
+          setSelectedEdgeId(null);
+          setStudioNodeId((prev) => (prev && deleteSet.has(prev) ? null : prev));
+
+          const allReroutes = deletedNodes.every((n) => n.type === "reroute");
+          const allGroups = deletedNodes.every((n) => n.type === "sceneGroup");
+          latestRef.current.markDirty(
+            allReroutes
+              ? "Wire healed"
+              : allGroups
+                ? "Frame removed"
+                : idsToDelete.length === 1
+                  ? "Scene deleted"
+                  : `Deleted ${idsToDelete.length} scenes`
+          );
           return;
         }
       }
@@ -2396,7 +3079,7 @@ export default function StoryEditor({
       window.removeEventListener("blur", onWindowBlur);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, []);
+  }, [setNodes, setEdges]);
 
   const syncModeClass = isGuest
     ? "is-guest"
@@ -2636,6 +3319,24 @@ export default function StoryEditor({
                       <span className="rail-add-menu-desc">Setup + 2 wired choice ports</span>
                     </span>
                   </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="rail-add-menu-item t-press"
+                    onClick={handleAddGroupFrame}
+                  >
+                    <span className="rail-add-menu-icon">
+                      <IconFrame size={15} />
+                    </span>
+                    <span className="rail-add-menu-copy">
+                      <span className="rail-add-menu-title">Add group frame</span>
+                      <span className="rail-add-menu-desc">
+                        {selectedNodes.some((n) => n.type !== "sceneGroup" && n.type !== "reroute")
+                          ? "Wrap selected scenes in a frame"
+                          : "Unreal-style comment frame"}
+                      </span>
+                    </span>
+                  </button>
                 </div>
               )}
             </div>
@@ -2775,9 +3476,10 @@ export default function StoryEditor({
                 onNodesChange={handleNodesChangeWrapped}
                 onEdgesChange={handleEdgesChangeWrapped}
                 onNodeDragStart={handleNodeDragStart}
-                onNodeDragStop={handleInteractionEnd}
+                onNodeDrag={handleNodeDrag}
+                onNodeDragStop={handleNodeDragStop}
                 onMoveStart={handleInteractionStart}
-                onMoveEnd={handleInteractionEnd}
+                onMoveEnd={handleMoveEnd}
                 onConnect={onConnect}
                 onConnectStart={handleConnectStart}
                 onConnectEnd={handleConnectEnd}
@@ -2785,11 +3487,12 @@ export default function StoryEditor({
                 onReconnectStart={handleConnectStart}
                 onReconnectEnd={handleConnectEnd}
                 onSelectionChange={handleSelectionChange}
-                onlyRenderVisibleElements={true}
+                onlyRenderVisibleElements={nodes.length > 120}
                 selectionOnDrag={!isSpacePanning}
                 selectionMode="partial"
                 panOnDrag={isSpacePanning ? true : PAN_ON_DRAG_MIDDLE}
                 multiSelectionKeyCode={MULTI_SELECT_KEYS}
+                deleteKeyCode={null}
                 snapToGrid={snapToGrid}
                 snapGrid={SNAP_GRID}
                 className={[
@@ -2799,12 +3502,17 @@ export default function StoryEditor({
                   .filter(Boolean)
                   .join(" ")}
                 onNodeClick={handleNodeClick}
+                onNodeDoubleClick={handleNodeDoubleClick}
                 onEdgeClick={handleEdgeClick}
                 onPaneClick={handlePaneClick}
                 colorMode={activeThemeObj.mode}
                 fitView
               >
                 <MarqueeSelectionWatchdog />
+                <NodesStoreBridge storeRef={nodesStoreRef} />
+                <ViewportPortal>
+                  <div ref={alignGuideRef} className="magnetic-align-guide" aria-hidden="true" />
+                </ViewportPortal>
                 <Background
                   id="grid-minor"
                   variant={GRID_VARIANTS[activeThemeObj.grid] || BackgroundVariant.Dots}
@@ -3042,7 +3750,9 @@ export default function StoryEditor({
                             <span className="inspector-bulk-item-title">
                               {n.type === "reroute"
                                 ? "Elbow joint"
-                                : n.data?.title || getNodeLeadSpeaker(n.data)}
+                                : n.type === "sceneGroup"
+                                  ? n.data?.title || "Group frame"
+                                  : n.data?.title || getNodeLeadSpeaker(n.data)}
                             </span>
                           </button>
                         ))}
@@ -3164,10 +3874,101 @@ export default function StoryEditor({
                         </span>
                       </div>
                       <div className="shortcut-tip">
-                        Tip: Double-click any wire to add an elbow joint
+                        Tip: Double-click any scene card to open Scene Studio · Double-click any
+                        wire to add an elbow joint
                       </div>
                     </div>
                   </div>
+                ) : selectedNode.type === "sceneGroup" ? (
+                  <>
+                    <div className="inspector-head">
+                      <h3 className="inspector-title">Scene group frame</h3>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteGroupFrame(selectedNode.id)}
+                        className="btn-danger btn-sm t-press"
+                        title="Remove group frame without deleting any scene cards inside"
+                      >
+                        Remove frame
+                      </button>
+                    </div>
+
+                    <div className="inspector-card">
+                      <p className="inspector-empty-text">
+                        Drag the top bar of this frame to move all enclosed scenes together. Removing
+                        the frame keeps every card inside untouched.
+                      </p>
+
+                      <label className="field">
+                        <span className="field-label">Group title</span>
+                        <input
+                          type="text"
+                          value={selectedNode.data?.title || ""}
+                          placeholder="Act I · Opening Sequence"
+                          onChange={(e) =>
+                            updateSelectedNodeData((d) => ({ ...d, title: e.target.value }))
+                          }
+                        />
+                      </label>
+
+                      <div className="field">
+                        <span className="field-label">Frame tint</span>
+                        <div className="wire-swatch-grid" role="radiogroup" aria-label="Group frame color">
+                          {GROUP_FRAME_COLORS.map((hex) => {
+                            const isActive = (selectedNode.data?.color || "#F0B94B") === hex;
+                            return (
+                              <button
+                                key={hex}
+                                type="button"
+                                role="radio"
+                                aria-checked={isActive}
+                                aria-label={`Select tint ${hex}`}
+                                title={hex}
+                                onClick={() => updateSelectedNodeData((d) => ({ ...d, color: hex }))}
+                                className={`wire-swatch-btn t-press ${isActive ? "is-active" : ""}`.trim()}
+                                style={{ "--swatch-color": hex }}
+                              >
+                                <span className="wire-swatch-dot" aria-hidden="true" />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="segmented-grid-2">
+                        <label className="field">
+                          <span className="field-label">Width (px)</span>
+                          <input
+                            type="number"
+                            min={240}
+                            step={40}
+                            value={Math.round(selectedNode.data?.width || 440)}
+                            onChange={(e) =>
+                              updateSelectedNodeData((d) => ({
+                                ...d,
+                                width: Math.max(240, Number(e.target.value) || 440),
+                              }))
+                            }
+                          />
+                        </label>
+                        <label className="field">
+                          <span className="field-label">Height (px)</span>
+                          <input
+                            type="number"
+                            min={180}
+                            step={40}
+                            value={Math.round(selectedNode.data?.height || 320)}
+                            onChange={(e) =>
+                              updateSelectedNodeData((d) => ({
+                                ...d,
+                                height: Math.max(180, Number(e.target.value) || 320),
+                              }))
+                            }
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  </>
                 ) : selectedNode.type === "reroute" ? (
                   <>
                     <div className="inspector-head">
@@ -3220,18 +4021,27 @@ export default function StoryEditor({
                       <div className="inspector-head-actions">
                         <button
                           type="button"
+                          onClick={() => setStudioNodeId(selectedNode.id)}
+                          className="btn-primary btn-sm t-press"
+                          title="Open full-screen Scene Studio (or double-click card)"
+                          aria-label="Open Scene Studio"
+                        >
+                          <IconExpandStudio size={13} />
+                          <span>Open studio</span>
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => handleCopySelection()}
-                          className="btn-secondary btn-sm t-press"
+                          className="btn-secondary btn-icon t-press t-press--icon"
                           title="Copy scene as JSON (Ctrl+C)"
                           aria-label="Copy scene as JSON"
                         >
                           <IconCopy size={13} />
-                          <span>Copy JSON</span>
                         </button>
                         <HoldToConfirmButton
                           onConfirm={handleDeleteNode}
                           className="btn-sm"
-                          holdingLabel="Hold to delete..."
+                          holdingLabel="Hold..."
                           title="Press and hold to delete node"
                           ariaLabel="Hold to delete node"
                         >
@@ -3363,16 +4173,23 @@ export default function StoryEditor({
                             <span className="field-label">Scene artwork</span>
 
                             {selectedNode.data.image ? (
-                              <div className="media-preview-box">
-                                <img src={selectedNode.data.image} alt="Scene preview" />
-                                <button
-                                  type="button"
-                                  onClick={() => updateSelectedNodeData((d) => ({ ...d, image: "" }))}
-                                  className="media-remove-btn"
-                                >
-                                  Remove
-                                </button>
-                              </div>
+                              <MediaPositionPicker
+                                src={selectedNode.data.image}
+                                position={selectedNode.data.imagePosition}
+                                onChange={(nextPos) =>
+                                  updateSelectedNodeData((d) => ({
+                                    ...d,
+                                    imagePosition: nextPos,
+                                  }))
+                                }
+                                onRemove={() =>
+                                  updateSelectedNodeData((d) => ({
+                                    ...d,
+                                    image: "",
+                                    imagePosition: { x: 50, y: 50 },
+                                  }))
+                                }
+                              />
                             ) : (
                               <label className="upload-dropzone">
                                 <span className="upload-dropzone-cta">
@@ -3513,6 +4330,37 @@ export default function StoryEditor({
         </div>
       </ShimmerHandoff>
 
+      <ScriptImportModal
+        open={importOpen}
+        mode="editor"
+        onClose={() => setImportOpen(false)}
+        onImport={handleImportScript}
+      />
+
+      <SceneStudioModal
+        open={Boolean(studioNode)}
+        node={studioNode}
+        cast={cast}
+        prevNode={studioPrevNode}
+        nextNode={studioNextNode}
+        onJumpToNode={(nextId) => {
+          setStudioNodeId(nextId);
+          setSelectedNodeId(nextId);
+          setSelectedNodeIds([nextId]);
+        }}
+        onUpdateNodeData={updateNodeDataById}
+        onAddChoice={(nodeId) => handleAddChoice(nodeId)}
+        onChoiceTextChange={(nodeId, choiceId, text) =>
+          handleChoiceTextChange(choiceId, text, nodeId)
+        }
+        onChoiceConditionChange={(nodeId, choiceId, cond) =>
+          handleChoiceConditionChange(choiceId, cond, nodeId)
+        }
+        onDeleteChoice={(nodeId, choiceId) => handleDeleteChoice(choiceId, nodeId)}
+        onOpenCast={() => setCastOpen(true)}
+        onClose={() => setStudioNodeId(null)}
+      />
+
       <CastModal
         open={castOpen}
         cast={cast}
@@ -3520,13 +4368,6 @@ export default function StoryEditor({
         onAddCharacter={handleAddCharacter}
         onUpdateCharacter={handleUpdateCharacter}
         onDeleteCharacter={handleDeleteCharacter}
-      />
-
-      <ScriptImportModal
-        open={importOpen}
-        mode="editor"
-        onClose={() => setImportOpen(false)}
-        onImport={handleImportScript}
       />
     </div>
   );

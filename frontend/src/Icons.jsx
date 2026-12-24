@@ -452,3 +452,24 @@ export function IconFileImport({ size = 16 }) {
     </IconBase>
   );
 }
+
+export function IconFrame({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <rect x="3" y="4" width="18" height="16" rx="2.5" strokeDasharray="3 2.5" />
+      <line x1="3" y1="9" x2="21" y2="9" />
+      <line x1="7" y1="6.5" x2="12" y2="6.5" />
+    </IconBase>
+  );
+}
+
+export function IconExpandStudio({ size = 15 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M15 3h6v6" />
+      <path d="M9 21H3v-6" />
+      <path d="M21 3l-7 7" />
+      <path d="M3 21l7-7" />
+    </IconBase>
+  );
+}

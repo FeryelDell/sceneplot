@@ -39,7 +39,13 @@ function CustomEdge({
   let labelX;
   let labelY;
 
-  if (shape === "smoothstep") {
+  if (shape !== "straight" && targetX > sourceX && Math.abs(sourceY - targetY) <= 5) {
+    // Micro-wiggle straightening: snap near-horizontal wires (<= 5px delta) to a razor-flat line
+    const midY = (sourceY + targetY) / 2;
+    edgePath = `M ${sourceX} ${midY} L ${targetX} ${midY}`;
+    labelX = (sourceX + targetX) / 2;
+    labelY = midY;
+  } else if (shape === "smoothstep") {
     [edgePath, labelX, labelY] = getSmoothStepPath({ ...pathParams, borderRadius: 12 });
   } else if (shape === "straight") {
     [edgePath, labelX, labelY] = getStraightPath(pathParams);
@@ -52,6 +58,7 @@ function CustomEdge({
   const strokeColor = wireColor || (selected ? "var(--accent)" : "var(--edge-color)");
   const glowColor = wireColor || "var(--accent)";
   const trimmedLabel = typeof label === "string" ? label.trim() : "";
+  const isBadgeLabel = /^[A-Z0-9]{1,2}$/i.test(trimmedLabel);
 
   const strokeDasharray =
     lineStyle === "dashed" ? "7 5" : lineStyle === "flow" ? "6 5" : undefined;
@@ -107,7 +114,7 @@ function CustomEdge({
         <EdgeLabelRenderer>
           <button
             type="button"
-            className={`nodrag nopan story-edge-label ${selected ? "is-selected" : ""} ${wireColor ? "has-custom-color" : ""}`.trim()}
+            className={`nodrag nopan story-edge-label ${isBadgeLabel ? "is-badge" : ""} ${selected ? "is-selected" : ""} ${wireColor ? "has-custom-color" : ""}`.trim()}
             style={{
               "--wire-color": wireColor || "var(--accent)",
               transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
@@ -120,7 +127,7 @@ function CustomEdge({
             }}
             title={`Select wire: ${trimmedLabel}`}
           >
-            <span className="story-edge-label-dot" aria-hidden="true" />
+            {!isBadgeLabel && <span className="story-edge-label-dot" aria-hidden="true" />}
             <span className="story-edge-label-text">{trimmedLabel}</span>
           </button>
         </EdgeLabelRenderer>

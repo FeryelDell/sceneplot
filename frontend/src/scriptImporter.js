@@ -1,4 +1,4 @@
-import { autoLayoutHorizontal } from "./layoutUtils.js";
+import { autoLayoutStoryboard } from "./layoutUtils.js";
 
 // Obsidian-friendly cast palette (high contrast on dark surfaces, tasteful saturation)
 export const IMPORT_CAST_PALETTE = [
@@ -1037,6 +1037,63 @@ function startsDistinctBlock(lines, idx) {
   return false;
 }
 
+// Transition cue detector: spots lead-in narration/dialogue introducing the next Choice Set
+const CHOICE_TRANSITION_CUE_RE =
+  /\b(step\s+one|next\s+step|what\s+should|how\s+should|where\s+should|who\s+should|let's|alright,|okay,|replication|pinpointing|moving\s+on|time\s+to|before\s+we|now\s+what|what\s+now|ready\s+to|choose|decide)\b/i;
+
+function isLeadInToNextChoiceSet(lines, idx, activeChoiceBlock, activeBranchIdx, hadBlankBefore) {
+  if (!activeChoiceBlock || activeBranchIdx < 0) return false;
+  const opts = activeChoiceBlock.options;
+  if (opts.length < 2) return false;
+
+  // Must be on the last option, and this branch must already have >= 1 real response beat
+  if (activeBranchIdx < opts.length - 1) return false;
+  const currentBranch = opts[activeBranchIdx];
+  if (!currentBranch || currentBranch.beats.length === 0) return false;
+
+  // At least one earlier branch should also be populated (so we're truly at the end of responses)
+  const populatedEarlier = opts.slice(0, activeBranchIdx).some((o) => o.beats.length > 0);
+  if (!populatedEarlier) return false;
+
+  // Look ahead up to 3 non-empty lines to see if a new Choice Set / Show Choices begins right after this line
+  let nonEmptySeen = 0;
+  let foundChoiceAhead = false;
+  let combinedLookahead = lines[idx]?.trim() || "";
+
+  for (let k = idx + 1; k < lines.length && nonEmptySeen < 3; k += 1) {
+    const t = lines[k].trim();
+    if (!t) continue;
+    if (matchDividerLine(t)) {
+      // A divider right after this line before a Choice Set still counts as lead-in
+      continue;
+    }
+    if (matchChoiceBlockStart(t)) {
+      foundChoiceAhead = true;
+      break;
+    }
+    if (
+      matchSceneHeader(t) ||
+      matchActHeader(t) ||
+      matchEndingMarker(t) ||
+      matchChoiceResponseStart(t)
+    ) {
+      return false;
+    }
+    nonEmptySeen += 1;
+    combinedLookahead += ` ${t}`;
+  }
+
+  if (!foundChoiceAhead) return false;
+
+  // If separated by a blank line from Choice N's response, or clearly frames/asks the next decision, break cleanly!
+  if (hadBlankBefore) return true;
+  if (/\?\s*["']?$/.test(combinedLookahead)) return true;
+  if (CHOICE_TRANSITION_CUE_RE.test(combinedLookahead)) return true;
+  if (currentBranch.beats.length >= 2) return true;
+
+  return false;
+}
+
 // --- Core Structural Parser (shared by Pass 1 and Pass 2) ---
 
 function parseScriptDocument(rawText) {
@@ -1232,15 +1289,20 @@ function parseScriptDocument(rawText) {
   }
 
   let i = 0;
+  let hadBlankLine = false;
   while (i < lines.length) {
     const rawLine = lines[i];
     const line = rawLine.trim();
 
     if (!line) {
       activeUiFeed = "";
+      hadBlankLine = true;
       i += 1;
       continue;
     }
+
+    const sawBlankBeforeLine = hadBlankLine;
+    hadBlankLine = false;
 
     // 0. Divider lines (=====, ---, ***) — cleanly flush pending blocks without emitting literal text
     if (matchDividerLine(line)) {
@@ -1442,6 +1504,16 @@ function parseScriptDocument(rawText) {
         i += 1;
         continue;
       }
+    }
+
+    // 8b. Prevent Choice-N transition lead-in bleed before a consecutive Choice Set / Show Choices
+    if (
+      activeChoiceBlock &&
+      activeChoicePhase === "responses" &&
+      activeBranchIdx >= 0 &&
+      isLeadInToNextChoiceSet(lines, i, activeChoiceBlock, activeBranchIdx, sawBlankBeforeLine)
+    ) {
+      closeChoiceBlock();
     }
 
     // 9. Ambient / Music Audio Cue line
@@ -2001,64 +2073,70 @@ function inferNodeKind(beats, isEnding) {
   return "narration";
 }
 
-// --- Smart Long-Scene Chaining ---
+// --- Smart Balanced Pacing Splits (eliminates awkward 10 + 10 + 2 orphan chains) ---
 
-function splitBeatsNaturally(beats, maxLines) {
+export function splitBeatsBalanced(beats, maxLines) {
   if (!maxLines || !Number.isFinite(maxLines) || maxLines <= 0 || beats.length <= maxLines) {
     return [beats];
   }
 
+  const total = beats.length;
+  const k = Math.ceil(total / maxLines);
+  if (k <= 1) return [beats];
+
+  const minChunkSize = maxLines >= 8 ? 4 : Math.max(2, Math.floor(maxLines * 0.5));
+
   const chunks = [];
-  let start = 0;
+  let prevCut = 0;
 
-  while (start < beats.length) {
-    const remaining = beats.length - start;
-    if (remaining <= maxLines) {
-      chunks.push(beats.slice(start));
-      break;
-    }
+  for (let p = 1; p < k; p += 1) {
+    const remainingPartsAfter = k - p;
+    const remainingTotal = total - prevCut;
+    const remainingParts = remainingPartsAfter + 1;
+    const idealCut = prevCut + Math.round(remainingTotal / remainingParts);
 
-    const minSplit = Math.max(2, Math.floor(maxLines * 0.6));
-    let bestEnd = start + maxLines;
-    let bestPauseScore = -1;
+    const lowerBound = Math.max(
+      prevCut + minChunkSize,
+      total - remainingPartsAfter * maxLines,
+      idealCut - 3
+    );
+    const upperBound = Math.min(
+      prevCut + maxLines,
+      total - remainingPartsAfter * minChunkSize,
+      idealCut + 3
+    );
 
-    for (let cut = start + maxLines; cut >= start + minSplit; cut -= 1) {
+    let bestCut = Math.max(lowerBound, Math.min(upperBound, idealCut));
+    let bestScore = -Infinity;
+
+    for (let cut = lowerBound; cut <= upperBound; cut += 1) {
       const prev = beats[cut - 1];
       const next = beats[cut];
       if (!prev || !next) continue;
 
-      let pauseScore = 0;
-      if (next.type === "action" || next.type === "sfx" || next.type === "ui") {
-        pauseScore += 3;
-      }
-      if (prev.type === "sfx" || prev.type === "ui") {
-        pauseScore += 2.5;
-      }
-      if (
+      let score = -Math.abs(cut - idealCut) * 1.1;
+      if (next.type === "sfx" || next.type === "ui") score += 3.5;
+      else if (prev.type === "sfx" || prev.type === "ui") score += 3.0;
+      else if (next.type === "action") score += 2.5;
+      else if (
         prev.speaker &&
         next.speaker &&
         normalizeSpeakerKey(prev.speaker) !== normalizeSpeakerKey(next.speaker)
       ) {
-        pauseScore += 2;
+        score += 1.5;
       }
-      const fullness = (cut - start) / maxLines;
-      pauseScore += fullness * 0.8;
 
-      if (pauseScore > bestPauseScore) {
-        bestPauseScore = pauseScore;
-        bestEnd = cut;
+      if (score > bestScore) {
+        bestScore = score;
+        bestCut = cut;
       }
     }
 
-    const leftover = beats.length - bestEnd;
-    if (leftover === 1 && bestEnd - start > 3) {
-      bestEnd -= 1;
-    }
-
-    chunks.push(beats.slice(start, bestEnd));
-    start = bestEnd;
+    chunks.push(beats.slice(prevCut, bestCut));
+    prevCut = bestCut;
   }
 
+  chunks.push(beats.slice(prevCut));
   return chunks;
 }
 
@@ -2067,7 +2145,7 @@ function splitBeatsNaturally(beats, maxLines) {
  */
 export function buildGraphFromScript(rawText, options = {}) {
   const {
-    maxLinesPerNode = 10,
+    maxLinesPerNode = 14,
     detectMoods = true,
     aliasMap = null,
     nameOverrides = {},
@@ -2171,6 +2249,8 @@ export function buildGraphFromScript(rawText, options = {}) {
     isEnding = false,
     choices = [],
     notes = "",
+    groupKey = "",
+    groupLabel = "",
   }) {
     nodeCounter += 1;
     const id = `node-${prefix}-${nodeCounter}`;
@@ -2198,20 +2278,22 @@ export function buildGraphFromScript(rawText, options = {}) {
         collapsed: false,
         beats: hydratedBeats,
         choices,
+        ...(groupKey ? { groupKey } : {}),
+        ...(groupLabel ? { groupLabel } : {}),
       },
     };
     nodes.push(node);
     return node;
   }
 
-  function addLinearEdge(sourceId, targetId, { isReconverge = false } = {}) {
+  function addLinearEdge(sourceId, targetId) {
     if (!sourceId || !targetId || sourceId === targetId) return;
     edgeCounter += 1;
     edges.push({
       id: `edge-${prefix}-${edgeCounter}`,
       source: sourceId,
       target: targetId,
-      ...(isReconverge ? { type: "smoothstep" } : {}),
+      type: "default",
       animated: false,
       data: {
         lineStyle: "solid",
@@ -2219,7 +2301,7 @@ export function buildGraphFromScript(rawText, options = {}) {
     });
   }
 
-  function addChoiceEdge(sourceId, sourceHandle, targetId, label, colorIndex) {
+  function addChoiceEdge(sourceId, sourceHandle, targetId, choiceNumber, colorIndex) {
     if (!sourceId || !targetId) return;
     edgeCounter += 1;
     edges.push({
@@ -2227,8 +2309,8 @@ export function buildGraphFromScript(rawText, options = {}) {
       source: sourceId,
       sourceHandle,
       target: targetId,
-      type: "smoothstep",
-      label: truncateText(label, 30),
+      type: "default",
+      label: String(choiceNumber),
       animated: true,
       data: {
         color: BRANCH_WIRE_COLORS[colorIndex % BRANCH_WIRE_COLORS.length],
@@ -2240,9 +2322,8 @@ export function buildGraphFromScript(rawText, options = {}) {
   let openTails = [];
 
   function connectFromOpenTails(targetNodeId) {
-    const isReconverge = openTails.length >= 2;
     for (const tailId of openTails) {
-      addLinearEdge(tailId, targetNodeId, { isReconverge });
+      addLinearEdge(tailId, targetNodeId);
     }
     openTails = [];
   }
@@ -2250,12 +2331,15 @@ export function buildGraphFromScript(rawText, options = {}) {
   const effectiveMaxLines =
     maxLinesPerNode === "unlimited" || maxLinesPerNode === 0 || maxLinesPerNode === null
       ? Infinity
-      : Number(maxLinesPerNode) || 10;
+      : Number(maxLinesPerNode) || 14;
 
   let branchCount = 0;
 
-  for (const scene of scenes) {
+  for (let sceneIdx = 0; sceneIdx < scenes.length; sceneIdx += 1) {
+    const scene = scenes[sceneIdx];
     const baseTags = scene.actTag ? [scene.actTag] : [];
+    const sceneGroupKey = `scene-${prefix}-${sceneIdx + 1}`;
+    const sceneGroupLabel = scene.title;
     let partIndex = 0;
     let sceneLastNode = null;
 
@@ -2265,7 +2349,7 @@ export function buildGraphFromScript(rawText, options = {}) {
 
       if (seg.type === "beats") {
         if (seg.beats.length === 0) continue;
-        const chunks = splitBeatsNaturally(seg.beats, effectiveMaxLines);
+        const chunks = splitBeatsBalanced(seg.beats, effectiveMaxLines);
 
         for (let cIdx = 0; cIdx < chunks.length; cIdx += 1) {
           partIndex += 1;
@@ -2275,10 +2359,12 @@ export function buildGraphFromScript(rawText, options = {}) {
           const node = createNode({
             title: nodeTitle,
             beats: chunks[cIdx],
-            location: scene.location,
+            location: partIndex === 1 ? scene.location : "",
             audioCue: partIndex === 1 ? scene.audioCue : "",
             tags: baseTags,
             isEnding: isFinalChunkOfScene && scene.isEnding,
+            groupKey: sceneGroupKey,
+            groupLabel: sceneGroupLabel,
           });
 
           connectFromOpenTails(node.id);
@@ -2299,10 +2385,10 @@ export function buildGraphFromScript(rawText, options = {}) {
         ) {
           partIndex += 1;
           const promptTitle = seg.title
-            ? `${scene.title} · ${truncateText(seg.title, 26)}`
+            ? truncateText(seg.title, 30)
             : partIndex === 1
               ? scene.title
-              : `${scene.title} · Choice ${branchCount}`;
+              : `Choice ${branchCount}`;
           parentNode = createNode({
             title: promptTitle,
             beats: [
@@ -2313,10 +2399,15 @@ export function buildGraphFromScript(rawText, options = {}) {
                 text: seg.title || "Choose how to respond.",
               },
             ],
-            location: scene.location,
+            location: partIndex === 1 ? scene.location : "",
             tags: [...baseTags, "Crossroads"],
+            groupKey: sceneGroupKey,
+            groupLabel: sceneGroupLabel,
           });
           connectFromOpenTails(parentNode.id);
+        } else if (seg.title && partIndex > 1 && parentNode.data.title.startsWith(scene.title)) {
+          // Give reconvergence lead-in cards a crisp, non-repetitive title from the Choice Set heading
+          parentNode.data.title = truncateText(seg.title, 30);
         }
 
         const builtChoices = seg.options.map((opt, idx) => {
@@ -2335,7 +2426,7 @@ export function buildGraphFromScript(rawText, options = {}) {
         for (let oIdx = 0; oIdx < seg.options.length; oIdx += 1) {
           const opt = seg.options[oIdx];
           const choiceObj = builtChoices[oIdx];
-          const shortChoiceLabel = truncateText(opt.condition || opt.text || `Branch ${oIdx + 1}`, 26);
+          const shortChoiceLabel = truncateText(opt.condition || opt.text || `Branch ${oIdx + 1}`, 24);
           const branchTitle = `Choice ${oIdx + 1} · ${shortChoiceLabel}`;
 
           // Never generate synthetic "Outcome for: ..." placeholder text;
@@ -2352,7 +2443,7 @@ export function buildGraphFromScript(rawText, options = {}) {
                   },
                 ];
 
-          const branchChunks = splitBeatsNaturally(branchBeats, effectiveMaxLines);
+          const branchChunks = splitBeatsBalanced(branchBeats, effectiveMaxLines);
           let prevBranchNode = null;
 
           for (let bcIdx = 0; bcIdx < branchChunks.length; bcIdx += 1) {
@@ -2360,9 +2451,11 @@ export function buildGraphFromScript(rawText, options = {}) {
             const bNode = createNode({
               title: bcIdx === 0 ? branchTitle : `${branchTitle} (${bcIdx + 1})`,
               beats: branchChunks[bcIdx],
-              location: scene.location,
+              location: "",
               tags: baseTags,
               isEnding: isLastBranchChunk && opt.isEnding,
+              groupKey: sceneGroupKey,
+              groupLabel: sceneGroupLabel,
             });
 
             if (bcIdx === 0) {
@@ -2370,7 +2463,7 @@ export function buildGraphFromScript(rawText, options = {}) {
                 parentNode.id,
                 choiceObj.id,
                 bNode.id,
-                opt.condition || opt.text,
+                oIdx + 1,
                 oIdx
               );
             } else if (prevBranchNode) {
@@ -2397,9 +2490,14 @@ export function buildGraphFromScript(rawText, options = {}) {
     });
   }
 
-  const laidOutNodes = autoLayoutHorizontal(nodes, edges);
+  const { nodes: laidOutNodes, edges: laidOutEdges } = autoLayoutStoryboard(nodes, edges, {
+    createGroups: true,
+  });
 
-  const totalBeats = laidOutNodes.reduce(
+  const sceneCardsOnly = laidOutNodes.filter(
+    (n) => n.type !== "sceneGroup" && n.type !== "reroute"
+  );
+  const totalBeats = sceneCardsOnly.reduce(
     (sum, n) => sum + (Array.isArray(n.data?.beats) ? n.data.beats.length : 0),
     0
   );
@@ -2417,12 +2515,12 @@ export function buildGraphFromScript(rawText, options = {}) {
 
   return {
     nodes: laidOutNodes,
-    edges,
+    edges: laidOutEdges,
     cast: finalCast,
     stats: {
       sceneCount: scenes.length,
-      nodeCount: laidOutNodes.length,
-      edgeCount: edges.length,
+      nodeCount: sceneCardsOnly.length,
+      edgeCount: laidOutEdges.length,
       branchCount,
       castCount: finalCast.length,
       beatCount: totalBeats,

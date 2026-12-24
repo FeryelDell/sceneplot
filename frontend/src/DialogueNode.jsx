@@ -6,7 +6,6 @@ import {
   IconChevronDown,
   IconChevronRight,
   IconChevronUp,
-  IconCornerDownRight,
   IconMapPin,
   IconNote,
   IconPlus,
@@ -17,6 +16,15 @@ import { IconSwap, TextSwap } from "./MotionPrimitives";
 import { handleSheenMove } from "./motionUtils";
 
 const PREVIEW_LIMIT = 3;
+
+const BRANCH_WIRE_COLORS = [
+  "#F0B94B",
+  "#7EA6F6",
+  "#4EA89B",
+  "#E05263",
+  "#9D7BFF",
+  "#F07B3F",
+];
 
 const KIND_META = {
   dialogue: { key: "dialogue", label: "Dialogue", color: "var(--kind-dialogue)" },
@@ -326,52 +334,9 @@ export const NodeMoodAtmosphere = memo(function NodeMoodAtmosphere({ mood }) {
 
       {mood === "tense" && (
         <>
-          {/* Crisp burnt-orange micro-scanline diagonal hatching tucked in TL & BR corners */}
-          <svg className="mood-fx-corner mood-fx-corner--tl" width="136" height="116" viewBox="0 0 136 116">
-            <defs>
-              <pattern
-                id={`tense-hatch-tl-${uid}`}
-                width="6"
-                height="6"
-                patternUnits="userSpaceOnUse"
-                patternTransform="rotate(-45)"
-              >
-                <line x1="0" y1="0" x2="0" y2="6" stroke="#F07B3F" strokeWidth="1.55" strokeOpacity="0.72" />
-              </pattern>
-              <radialGradient id={`tense-mask-tl-${uid}`} cx="0%" cy="0%" r="92%">
-                <stop offset="0%" stopColor="white" stopOpacity="1" />
-                <stop offset="68%" stopColor="white" stopOpacity="0.58" />
-                <stop offset="100%" stopColor="white" stopOpacity="0" />
-              </radialGradient>
-              <mask id={`tense-m-tl-${uid}`}>
-                <rect width="136" height="116" fill={`url(#tense-mask-tl-${uid})`} />
-              </mask>
-            </defs>
-            <rect width="136" height="116" fill={`url(#tense-hatch-tl-${uid})`} mask={`url(#tense-m-tl-${uid})`} />
-          </svg>
-
-          <svg className="mood-fx-corner mood-fx-corner--br" width="136" height="116" viewBox="0 0 136 116">
-            <defs>
-              <pattern
-                id={`tense-hatch-br-${uid}`}
-                width="6"
-                height="6"
-                patternUnits="userSpaceOnUse"
-                patternTransform="rotate(-45)"
-              >
-                <line x1="0" y1="0" x2="0" y2="6" stroke="#F07B3F" strokeWidth="1.55" strokeOpacity="0.68" />
-              </pattern>
-              <radialGradient id={`tense-mask-br-${uid}`} cx="100%" cy="100%" r="92%">
-                <stop offset="0%" stopColor="white" stopOpacity="1" />
-                <stop offset="68%" stopColor="white" stopOpacity="0.58" />
-                <stop offset="100%" stopColor="white" stopOpacity="0" />
-              </radialGradient>
-              <mask id={`tense-m-br-${uid}`}>
-                <rect width="136" height="116" fill={`url(#tense-mask-br-${uid})`} />
-              </mask>
-            </defs>
-            <rect width="136" height="116" fill={`url(#tense-hatch-br-${uid})`} mask={`url(#tense-m-br-${uid})`} />
-          </svg>
+          {/* Pure-CSS burnt-orange diagonal corner hatching (zero SVG mask rasterization on zoom) */}
+          <span className="mood-fx-corner mood-fx-corner--tl mood-tense-hatch mood-tense-hatch--tl" />
+          <span className="mood-fx-corner mood-fx-corner--br mood-tense-hatch mood-tense-hatch--br" />
 
           {/* Noticeable restrained heartbeat edge pressure pulse */}
           <span className="mood-tense-pulse" />
@@ -427,52 +392,9 @@ export const NodeMoodAtmosphere = memo(function NodeMoodAtmosphere({ mood }) {
 
       {mood === "sarcastic" && (
         <>
-          {/* High-contrast tilted chartreuse halftone dot shading in BR & TL corners */}
-          <svg className="mood-fx-corner mood-fx-corner--br" width="142" height="122" viewBox="0 0 142 122">
-            <defs>
-              <pattern
-                id={`sarcastic-dots-br-${uid}`}
-                width="7.5"
-                height="7.5"
-                patternUnits="userSpaceOnUse"
-                patternTransform="rotate(-14)"
-              >
-                <circle cx="3" cy="3" r="1.45" fill="#94D15A" fillOpacity="0.72" />
-              </pattern>
-              <radialGradient id={`sarcastic-mask-br-${uid}`} cx="100%" cy="100%" r="88%">
-                <stop offset="0%" stopColor="white" stopOpacity="1" />
-                <stop offset="62%" stopColor="white" stopOpacity="0.56" />
-                <stop offset="100%" stopColor="white" stopOpacity="0" />
-              </radialGradient>
-              <mask id={`sarcastic-m-br-${uid}`}>
-                <rect width="142" height="122" fill={`url(#sarcastic-mask-br-${uid})`} />
-              </mask>
-            </defs>
-            <rect width="142" height="122" fill={`url(#sarcastic-dots-br-${uid})`} mask={`url(#sarcastic-m-br-${uid})`} />
-          </svg>
-
-          <svg className="mood-fx-corner mood-fx-corner--tl" width="124" height="104" viewBox="0 0 124 104">
-            <defs>
-              <pattern
-                id={`sarcastic-dots-tl-${uid}`}
-                width="7.5"
-                height="7.5"
-                patternUnits="userSpaceOnUse"
-                patternTransform="rotate(-14)"
-              >
-                <circle cx="3" cy="3" r="1.35" fill="#94D15A" fillOpacity="0.62" />
-              </pattern>
-              <radialGradient id={`sarcastic-mask-tl-${uid}`} cx="0%" cy="0%" r="88%">
-                <stop offset="0%" stopColor="white" stopOpacity="1" />
-                <stop offset="58%" stopColor="white" stopOpacity="0.48" />
-                <stop offset="100%" stopColor="white" stopOpacity="0" />
-              </radialGradient>
-              <mask id={`sarcastic-m-tl-${uid}`}>
-                <rect width="124" height="104" fill={`url(#sarcastic-mask-tl-${uid})`} />
-              </mask>
-            </defs>
-            <rect width="124" height="104" fill={`url(#sarcastic-dots-tl-${uid})`} mask={`url(#sarcastic-m-tl-${uid})`} />
-          </svg>
+          {/* Pure-CSS chartreuse halftone dot shading in BR & TL corners (zero SVG mask cost) */}
+          <span className="mood-fx-corner mood-fx-corner--br mood-sarcastic-dots mood-sarcastic-dots--br" />
+          <span className="mood-fx-corner mood-fx-corner--tl mood-sarcastic-dots mood-sarcastic-dots--tl" />
 
           {/* Crisp dry diagonal ink sheen */}
           <span className="mood-sarcastic-sheen" />
@@ -657,6 +579,7 @@ function DialogueNode({ id, data, selected }) {
     cast,
     castById,
     castByName,
+    choiceWireColors,
     descendantCounts,
     searchMatchSet,
     activeMatchNodeId,
@@ -720,6 +643,19 @@ function DialogueNode({ id, data, selected }) {
   const isSearchActive = isSearchMatch && id === activeMatchNodeId;
   const isSearchDimmed = hasSearch && !isSearchMatch;
 
+  // Pacing weight meter: short (1-3 lines ~22%), medium (4-8 ~55%), heavy (9+ ~88%-100%)
+  const pacingWeightPct =
+    beats.length <= 3
+      ? 22
+      : beats.length <= 8
+        ? 55
+        : Math.min(100, 88 + Math.min(12, (beats.length - 9) * 2));
+
+  const hasLongBeat =
+    !showAllBeats &&
+    visibleBeats.some((b) => String(b?.text || "").length > 135);
+  const isPreviewTruncated = !showAllBeats && (hiddenBeatCount > 0 || hasLongBeat);
+
   // Measure Action node box strictly when kind === "action" so diagonal SVG border stays razor-sharp at any height
   useLayoutEffect(() => {
     if (kindKey !== "action") return;
@@ -768,12 +704,15 @@ function DialogueNode({ id, data, selected }) {
       }}
       onMouseMove={handleSheenMove}
     >
-      {/* Clipped inner background surface + living mood atmosphere + pointer sheen */}
+      {/* Clipped inner background surface + living mood atmosphere + pointer sheen + pacing meter */}
       <div className="scene-node-shell-wrap" aria-hidden="true">
         <div className="scene-node-shell">
           <div className="scene-node-surface" />
           <NodeMoodAtmosphere mood={moodKey} />
           <span className="card-sheen" />
+          <span className="node-pacing-bar">
+            <span className="node-pacing-fill" style={{ width: `${pacingWeightPct}%` }} />
+          </span>
         </div>
       </div>
 
@@ -801,6 +740,9 @@ function DialogueNode({ id, data, selected }) {
             <img
               src={data.image}
               alt={data.title || data.speaker || "Scene preview"}
+              style={{
+                objectPosition: `${data.imagePosition?.x ?? 50}% ${data.imagePosition?.y ?? 50}%`,
+              }}
             />
             {data.mood && (
               <span className={`node-banner-mood ${moodColor ? "has-mood-color" : ""}`.trim()}>
@@ -906,7 +848,9 @@ function DialogueNode({ id, data, selected }) {
               if (beat.type === "action") {
                 return (
                   <div key={beat.id} className="beat-item beat-action">
-                    {beat.text || "Stage direction"}
+                    <div className={!showAllBeats ? "beat-text-clamp" : undefined}>
+                      {beat.text || "Stage direction"}
+                    </div>
                   </div>
                 );
               }
@@ -915,7 +859,9 @@ function DialogueNode({ id, data, selected }) {
                 return (
                   <div key={beat.id} className="beat-item beat-sfx">
                     <span className="beat-sfx-label">SFX</span>
-                    <span>{beat.text || "Sound cue"}</span>
+                    <span className={!showAllBeats ? "beat-text-clamp" : undefined}>
+                      {beat.text || "Sound cue"}
+                    </span>
                   </div>
                 );
               }
@@ -929,7 +875,9 @@ function DialogueNode({ id, data, selected }) {
                         <span className="beat-ui-delivery">· {beat.delivery}</span>
                       )}
                     </div>
-                    <div>{beat.text || "Message text"}</div>
+                    <div className={!showAllBeats ? "beat-text-clamp" : undefined}>
+                      {beat.text || "Message text"}
+                    </div>
                   </div>
                 );
               }
@@ -946,7 +894,9 @@ function DialogueNode({ id, data, selected }) {
                         {beat.delivery || "thinking"}
                       </span>
                     </div>
-                    <div>{beat.text || "..."}</div>
+                    <div className={!showAllBeats ? "beat-text-clamp" : undefined}>
+                      {beat.text || "..."}
+                    </div>
                   </div>
                 );
               }
@@ -963,29 +913,38 @@ function DialogueNode({ id, data, selected }) {
                       <span className="beat-delivery">{beat.delivery}</span>
                     )}
                   </div>
-                  <div>{beat.text || "..."}</div>
+                  <div className={!showAllBeats ? "beat-text-clamp" : undefined}>
+                    {beat.text || "..."}
+                  </div>
                 </div>
               );
             })
           )}
 
-          {hiddenBeatCount > 0 && (
-            <button
-              type="button"
-              className="nodrag nopan beat-expand-btn"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                setShowAllBeats((prev) => !prev);
-              }}
-            >
-              {showAllBeats ? <IconChevronUp /> : <IconChevronDown />}
-              <span>
-                {showAllBeats
-                  ? "Show compact preview"
-                  : `${hiddenBeatCount} more ${hiddenBeatCount === 1 ? "line" : "lines"}`}
-              </span>
-            </button>
+          {(hiddenBeatCount > 0 || isPreviewTruncated) && (
+            <div className="beat-preview-footer">
+              {hiddenBeatCount > 0 && (
+                <button
+                  type="button"
+                  className="nodrag nopan beat-expand-btn"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowAllBeats((prev) => !prev);
+                  }}
+                >
+                  {showAllBeats ? <IconChevronUp /> : <IconChevronDown />}
+                  <span>
+                    {showAllBeats
+                      ? "Compact"
+                      : `+${hiddenBeatCount} more ${hiddenBeatCount === 1 ? "line" : "lines"}`}
+                  </span>
+                </button>
+              )}
+              {isPreviewTruncated && (
+                <span className="beat-studio-cue">Double-click to open studio</span>
+              )}
+            </div>
           )}
         </div>
 
@@ -1014,17 +973,26 @@ function DialogueNode({ id, data, selected }) {
         {/* Branching Choices OR Ending Terminal Bar */}
         {choices.length > 0 ? (
           <div className="node-choices">
-            {choices.map((choice) => {
+            {choices.map((choice, idx) => {
               const isPortOpen = hoveredPort === choice.id;
+              const badgeColor =
+                choiceWireColors.get(`${id}:${choice.id}`) ||
+                BRANCH_WIRE_COLORS[idx % BRANCH_WIRE_COLORS.length];
               return (
-                <div key={choice.id} className="node-choice-row">
-                  <span className="node-choice-icon">
-                    <IconCornerDownRight />
+                <div
+                  key={choice.id}
+                  className="node-choice-row"
+                  style={{ "--choice-badge-color": badgeColor }}
+                >
+                  <span className="node-choice-badge" aria-hidden="true">
+                    {idx + 1}
                   </span>
-                  <span>{choice.text || "Empty choice"}</span>
-                  {choice.condition && (
-                    <span className="node-choice-condition">{choice.condition}</span>
-                  )}
+                  <div className="node-choice-body">
+                    <span className="node-choice-text">{choice.text || "Empty choice"}</span>
+                    {choice.condition && (
+                      <span className="node-choice-condition">{choice.condition}</span>
+                    )}
+                  </div>
                   <Handle
                     type="source"
                     position={Position.Right}

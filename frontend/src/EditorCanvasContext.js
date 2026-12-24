@@ -8,6 +8,7 @@ export const DEFAULT_EDITOR_CANVAS_CONTEXT = {
   cast: EMPTY_ARRAY,
   castById: EMPTY_MAP,
   castByName: EMPTY_MAP,
+  choiceWireColors: EMPTY_MAP,
   descendantCounts: EMPTY_MAP,
   searchMatchSet: EMPTY_SET,
   activeMatchNodeId: null,
@@ -16,6 +17,10 @@ export const DEFAULT_EDITOR_CANVAS_CONTEXT = {
   onQuickAddConnected: null,
   onSelectEdge: null,
   onInsertReroute: null,
+  onDeleteGroup: null,
+  onResizeGroupStart: null,
+  onResizeGroup: null,
+  onResizeGroupEnd: null,
 };
 
 export const EditorCanvasContext = createContext(DEFAULT_EDITOR_CANVAS_CONTEXT);
