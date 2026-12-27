@@ -1,3 +1,6 @@
+import { useSyncExternalStore } from "react";
+import { runThemeTransition } from "./motionUtils";
+
 export const THEMES = [
   {
     id: "folio",
@@ -43,11 +46,47 @@ export const THEMES = [
 ];
 
 export function getSavedTheme() {
+  if (typeof window === "undefined") return "folio";
   const saved = localStorage.getItem("sceneplot_theme");
   return THEMES.some((t) => t.id === saved) ? saved : "folio";
 }
 
+let currentTheme = getSavedTheme();
+const listeners = new Set();
+
+export function getCurrentTheme() {
+  return currentTheme;
+}
+
+export function subscribeTheme(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function useTheme() {
+  return useSyncExternalStore(subscribeTheme, getCurrentTheme, getCurrentTheme);
+}
+
 export function applyTheme(themeId) {
-  document.documentElement.setAttribute("data-theme", themeId);
-  localStorage.setItem("sceneplot_theme", themeId);
+  const validId = THEMES.some((t) => t.id === themeId) ? themeId : "folio";
+  currentTheme = validId;
+  if (typeof document !== "undefined") {
+    document.documentElement.setAttribute("data-theme", validId);
+  }
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem("sceneplot_theme", validId);
+    } catch {
+      // Ignore storage errors in restricted environments
+    }
+  }
+  listeners.forEach((fn) => fn());
+}
+
+export function switchTheme(nextTheme, sourceOrigin = null) {
+  const validId = THEMES.some((t) => t.id === nextTheme) ? nextTheme : "folio";
+  if (validId === currentTheme) return;
+  runThemeTransition(() => {
+    applyTheme(validId);
+  }, sourceOrigin);
 }

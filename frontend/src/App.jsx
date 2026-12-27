@@ -1,22 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { apiRequest } from "./api";
+import {
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
+import { apiRequest, registerUnauthorizedHandler } from "./api";
 import StoryEditor from "./StoryEditor";
-import { applyTheme, getSavedTheme } from "./themes";
+import AuthScreen from "./AuthScreen";
+import AccountMenu from "./AccountMenu";
+import StoryPreviewSvg from "./StoryPreviewSvg";
+import { buildStoryPreview } from "./storyPreview";
+import { applyTheme, getCurrentTheme } from "./themes";
 import ThemePicker from "./ThemePicker";
 import FieldManualModal from "./FieldManualModal";
 import ScriptImportModal from "./ScriptImportModal";
 import LandingIntro from "./LandingIntro";
 import HomePage from "./HomePage";
-import BackstageStage from "./BackstageStage";
 import {
   BrandMark,
-  IconArrowLeft,
   IconArrowRight,
   IconFileImport,
   IconPlus,
 } from "./Icons";
 import {
-  ElasticSegmentedTabs,
   ExpandableSearch,
   HoldToConfirmButton,
   MorphSubmitButton,
@@ -29,14 +38,10 @@ import {
 } from "./demoScript";
 import {
   prefersReducedMotion,
-  runThemeCircularWipe,
   shouldPlayIntro,
 } from "./motionUtils";
 
-const AUTH_MODE_TABS = [
-  { id: "login", label: "Sign in" },
-  { id: "register", label: "Create account" },
-];
+const ONBOARDING_STORAGE_KEY = "sceneplot_onboarding_done";
 
 function DashboardSkeletonGrid() {
   return (
@@ -49,8 +54,14 @@ function DashboardSkeletonGrid() {
           </div>
           <div className="skel-project-body">
             <div>
-              <div className="skel-line skel-shimmer" style={{ height: "20px", width: i === 1 ? "58%" : "72%" }} />
-              <div className="skel-line skel-shimmer" style={{ height: "14px", width: "40%", marginTop: "8px" }} />
+              <div
+                className="skel-line skel-shimmer"
+                style={{ height: "20px", width: i === 1 ? "58%" : "72%" }}
+              />
+              <div
+                className="skel-line skel-shimmer"
+                style={{ height: "14px", width: "40%", marginTop: "8px" }}
+              />
             </div>
             <div className="skel-project-actions">
               <div className="skel-pill skel-shimmer" style={{ height: "32px", width: "118px" }} />
@@ -63,8 +74,6 @@ function DashboardSkeletonGrid() {
   );
 }
 
-const ONBOARDING_STORAGE_KEY = "sceneplot_onboarding_done";
-
 function formatUpdatedAt(isoString) {
   if (!isoString) return "Local session";
   const date = new Date(isoString);
@@ -76,74 +85,217 @@ function formatUpdatedAt(isoString) {
   })}`;
 }
 
-function LoginGraphPreview() {
-  return <BackstageStage variant="login" />;
+function createInitialGuestProject() {
+  const demoGraph = createDemoGraph();
+  return {
+    id: "guest-demo",
+    title: DEMO_PROJECT_TITLE,
+    _isDemo: true,
+    graph_data: demoGraph,
+    preview: buildStoryPreview(demoGraph),
+  };
 }
 
-function App() {
-  const [theme, setTheme] = useState(getSavedTheme);
+/**
+ * Protected route wrapper for /editor/:storyId.
+ * Supports both instant navigation from Dashboard/Import and direct URL / F5 hard refreshes.
+ */
+function StoryEditorRoute({
+  token,
+  user,
+  projects,
+  onOpenGuide,
+  onGoHome,
+  onLogout,
+  onLogoutAll,
+  onProjectSaved,
+}) {
+  const { storyId } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
 
-  const [token, setToken] = useState(() => localStorage.getItem("sceneplot_token"));
-  const [user, setUser] = useState(() => {
-    const saved = localStorage.getItem("sceneplot_user");
-    return saved ? JSON.parse(saved) : null;
+  const numericId = Number(storyId);
+  const isValidId = Number.isInteger(numericId) && numericId > 0;
+
+  const summaryMatch = useMemo(
+    () =>
+      location.state?.prefetchedMeta &&
+      String(location.state.prefetchedMeta.id) === String(storyId)
+        ? location.state.prefetchedMeta
+        : projects.find((p) => String(p.id) === String(storyId)) || null,
+    [location.state, projects, storyId]
+  );
+
+  // Keyed fetch result so changing storyId immediately enters loading state without setState-in-effect
+  const [fetchState, setFetchState] = useState({
+    key: null,
+    project: null,
   });
-  const [isGuest, setIsGuest] = useState(false);
 
-  // Editorial homepage ("home") <-> split login ("auth"), plus signed-in return-to-home support
-  const [authView, setAuthView] = useState("home");
-  const [showHome, setShowHome] = useState(false);
-  const [viewPhase, setViewPhase] = useState("idle");
-  const viewTimersRef = useRef([]);
+  const targetKey = `${storyId}:${token}`;
+  const hasLoadedTarget = fetchState.key === targetKey && Boolean(fetchState.project);
 
-  // Act 1 preloader (once per browser session, skipped under prefers-reduced-motion)
-  const [introActive, setIntroActive] = useState(
-    () => !localStorage.getItem("sceneplot_token") && shouldPlayIntro()
+  useEffect(() => {
+    if (!token) return;
+    if (!isValidId) {
+      navigate("/stories", {
+        replace: true,
+        state: { notice: "Invalid story link." },
+      });
+      return;
+    }
+    if (hasLoadedTarget) return;
+
+    let cancelled = false;
+    apiRequest(`/projects/${numericId}`, {}, token)
+      .then((fullProject) => {
+        if (!cancelled) {
+          setFetchState({ key: targetKey, project: fullProject });
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        // 401 is handled globally by registerUnauthorizedHandler -> /login
+        if (err.status !== 401) {
+          navigate("/stories", {
+            replace: true,
+            state: { notice: err.message || "Story not found or inaccessible." },
+          });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, isValidId, numericId, hasLoadedTarget, targetKey, navigate]);
+
+  const handleBack = useCallback(() => {
+    navigate("/stories");
+  }, [navigate]);
+
+  const handleSaved = useCallback(
+    (updatedProject) => {
+      setFetchState({ key: targetKey, project: updatedProject });
+      onProjectSaved(updatedProject);
+    },
+    [targetKey, onProjectSaved]
   );
-  const [introRunId, setIntroRunId] = useState(0);
-  const [heroSettled, setHeroSettled] = useState(
-    () => Boolean(localStorage.getItem("sceneplot_token")) || !shouldPlayIntro()
+
+  const placeholderProject = useMemo(
+    () => ({
+      id: isValidId ? numericId : storyId,
+      title: summaryMatch?.title || "Loading story...",
+      graph_data: { nodes: [], edges: [] },
+    }),
+    [isValidId, numericId, storyId, summaryMatch?.title]
   );
 
-  const [isRegister, setIsRegister] = useState(false);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [authPhase, setAuthPhase] = useState("idle"); // "idle" | "submitting" | "done" | "error"
-  const [authCrossfading, setAuthCrossfading] = useState(false);
-  const [createPhase, setCreatePhase] = useState("idle"); // "idle" | "submitting" | "done" | "error"
-  const [openingProjectId, setOpeningProjectId] = useState(null);
-  const [dashboardScrolled, setDashboardScrolled] = useState(false);
+  if (!token) {
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  }
 
-  const authTimerRef = useRef(null);
-  const createTimerRef = useRef(null);
+  if (!isValidId) {
+    return <Navigate to="/stories" replace />;
+  }
 
-  const [projects, setProjects] = useState([]);
-  const [loadedToken, setLoadedToken] = useState(null);
+  const activeProject = hasLoadedTarget ? fetchState.project : placeholderProject;
+
+  return (
+    <StoryEditor
+      key={storyId}
+      project={activeProject}
+      isLoading={!hasLoadedTarget}
+      isGuest={false}
+      user={user}
+      token={token}
+      onOpenGuide={onOpenGuide}
+      onBack={handleBack}
+      onGoHome={onGoHome}
+      onLogout={onLogout}
+      onLogoutAll={onLogoutAll}
+      onProjectSaved={handleSaved}
+    />
+  );
+}
+
+/**
+ * Public route wrapper for /editor/guest (accessible without logging in).
+ */
+function GuestEditorRoute({ onOpenGuide, onGoHome }) {
+  const navigate = useNavigate();
+  const [guestProject, setGuestProject] = useState(createInitialGuestProject);
+
+  const handleBack = useCallback(() => {
+    navigate("/");
+  }, [navigate]);
+
+  const handleExitGuest = useCallback(() => {
+    navigate("/", { replace: true });
+  }, [navigate]);
+
+  const handleGuestSaved = useCallback((updatedProject) => {
+    setGuestProject({
+      ...updatedProject,
+      preview:
+        updatedProject.preview ||
+        (updatedProject.graph_data ? buildStoryPreview(updatedProject.graph_data) : undefined),
+    });
+  }, []);
+
+  return (
+    <StoryEditor
+      key="guest-sandbox"
+      project={guestProject}
+      isLoading={false}
+      isGuest={true}
+      user={null}
+      token={null}
+      onOpenGuide={onOpenGuide}
+      onBack={handleBack}
+      onGoHome={onGoHome}
+      onLogout={handleExitGuest}
+      onLogoutAll={handleExitGuest}
+      onProjectSaved={handleGuestSaved}
+    />
+  );
+}
+
+/**
+ * Protected Stories Dashboard route (/stories).
+ */
+function StoriesDashboardRoute({
+  user,
+  projects,
+  projectsLoading,
+  error,
+  onClearError,
+  onSetError,
+  onCreateProject,
+  onImportNewStory,
+  onDeleteProject,
+  onOpenGuide,
+  onGoHome,
+  onLogout,
+  onLogoutAll,
+}) {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [storyQuery, setStoryQuery] = useState("");
   const [newTitle, setNewTitle] = useState("");
-  const [activeProject, setActiveProject] = useState(null);
+  const [createPhase, setCreatePhase] = useState("idle");
   const [importModalOpen, setImportModalOpen] = useState(false);
-  const [guideOpen, setGuideOpen] = useState(
-    () =>
-      Boolean(localStorage.getItem("sceneplot_token")) &&
-      localStorage.getItem(ONBOARDING_STORAGE_KEY) !== "true"
-  );
+  const [dashboardScrolled, setDashboardScrolled] = useState(false);
+  const createTimerRef = useRef(null);
 
-  const isAuthenticated = Boolean(token);
-  const projectsLoading = Boolean(token) && loadedToken !== token;
-  const isDashboardScreen = Boolean(token || isGuest) && !activeProject && !showHome;
+  const routeNotice = location.state?.notice || "";
 
   useEffect(() => {
     return () => {
-      clearTimeout(authTimerRef.current);
       clearTimeout(createTimerRef.current);
     };
   }, []);
 
-  // Track scroll position on the Stories Dashboard for the collapsing sticky title
   useEffect(() => {
-    if (!isDashboardScreen) return;
     function onScroll() {
       setDashboardScrolled(window.scrollY > 56);
     }
@@ -153,142 +305,7 @@ function App() {
       cancelAnimationFrame(raf);
       window.removeEventListener("scroll", onScroll);
     };
-  }, [isDashboardScreen]);
-
-  const showStickyDashboardTitle = isDashboardScreen && dashboardScrolled;
-
-  // Sync HTML data-theme attribute whenever theme changes
-  useEffect(() => {
-    applyTheme(theme);
-  }, [theme]);
-
-  const handleThemeChange = useCallback(
-    (nextTheme, sourceEvent) => {
-      if (nextTheme === theme) return;
-      runThemeCircularWipe(sourceEvent, () => {
-        applyTheme(nextTheme);
-        setTheme(nextTheme);
-      });
-    },
-    [theme]
-  );
-
-  useEffect(() => {
-    return () => {
-      viewTimersRef.current.forEach((id) => clearTimeout(id));
-    };
   }, []);
-
-  const transitionPublicView = useCallback(
-    (nextView, authMode = null) => {
-      if (authMode === "register") {
-        setIsRegister(true);
-        setError("");
-      } else if (authMode === "login") {
-        setIsRegister(false);
-        setError("");
-      }
-
-      if (nextView === authView) return;
-
-      viewTimersRef.current.forEach((id) => clearTimeout(id));
-      viewTimersRef.current = [];
-
-      if (prefersReducedMotion()) {
-        setAuthView(nextView);
-        setViewPhase("idle");
-        window.scrollTo({ top: 0, behavior: "auto" });
-        return;
-      }
-
-      setViewPhase("exiting");
-      const tSwap = setTimeout(() => {
-        setAuthView(nextView);
-        window.scrollTo({ top: 0, behavior: "auto" });
-        setViewPhase("entering");
-
-        const tIdle = setTimeout(() => {
-          setViewPhase("idle");
-        }, 320);
-        viewTimersRef.current.push(tIdle);
-      }, 150);
-
-      viewTimersRef.current.push(tSwap);
-    },
-    [authView]
-  );
-
-  const handleReplayIntro = useCallback(() => {
-    window.scrollTo({ top: 0, behavior: "auto" });
-    setAuthView("home");
-    setViewPhase("idle");
-    if (prefersReducedMotion()) {
-      setHeroSettled(true);
-      return;
-    }
-    setHeroSettled(false);
-    setIntroRunId((n) => n + 1);
-    setIntroActive(true);
-  }, []);
-
-  const handleIntroSettleStart = useCallback(() => {
-    setHeroSettled(true);
-  }, []);
-
-  const handleIntroComplete = useCallback(() => {
-    setIntroActive(false);
-    setHeroSettled(true);
-  }, []);
-
-  const openGuideIfFirstVisit = useCallback(() => {
-    if (localStorage.getItem(ONBOARDING_STORAGE_KEY) !== "true") {
-      setGuideOpen(true);
-    }
-  }, []);
-
-  const handleCloseGuide = useCallback(() => {
-    localStorage.setItem(ONBOARDING_STORAGE_KEY, "true");
-    setGuideOpen(false);
-  }, []);
-
-  const handleLogout = useCallback(() => {
-    localStorage.removeItem("sceneplot_token");
-    localStorage.removeItem("sceneplot_user");
-    setToken(null);
-    setLoadedToken(null);
-    setUser(null);
-    setIsGuest(false);
-    setProjects([]);
-    setStoryQuery("");
-    setActiveProject(null);
-    setOpeningProjectId(null);
-    setAuthPhase("idle");
-    setAuthCrossfading(false);
-    setAuthView("home");
-    setViewPhase("idle");
-    setIntroActive(false);
-    setHeroSettled(true);
-  }, []);
-
-  useEffect(() => {
-    if (!token) return;
-    let cancelled = false;
-    apiRequest("/projects", {}, token)
-      .then((data) => {
-        if (!cancelled) setProjects(data);
-      })
-      .catch(() => {
-        if (!cancelled) handleLogout();
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoadedToken(token);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [token, handleLogout]);
 
   const filteredProjects = useMemo(() => {
     const q = storyQuery.trim().toLowerCase();
@@ -296,406 +313,59 @@ function App() {
     return projects.filter((p) => (p.title || "").toLowerCase().includes(q));
   }, [projects, storyQuery]);
 
-  async function handleAuthSubmit(e) {
-    e.preventDefault();
-    if (authPhase === "submitting" || authPhase === "done") return;
-    clearTimeout(authTimerRef.current);
-    setError("");
-    setAuthPhase("submitting");
-
-    const endpoint = isRegister ? "/register" : "/login";
-    const minTrackBeat = new Promise((resolve) => setTimeout(resolve, 420));
-
-    try {
-      const [data] = await Promise.all([
-        apiRequest(endpoint, {
-          method: "POST",
-          body: JSON.stringify({ email, password }),
-        }),
-        minTrackBeat,
-      ]);
-
-      setAuthPhase("done");
-      const holdMs = prefersReducedMotion() ? 120 : 480;
-      const fadeMs = prefersReducedMotion() ? 0 : 180;
-
-      authTimerRef.current = setTimeout(() => {
-        setAuthCrossfading(true);
-        authTimerRef.current = setTimeout(() => {
-          localStorage.setItem("sceneplot_token", data.access_token);
-          localStorage.setItem("sceneplot_user", JSON.stringify(data.user));
-          setToken(data.access_token);
-          setUser(data.user);
-          setIsGuest(false);
-          setShowHome(false);
-          setEmail("");
-          setPassword("");
-          setAuthPhase("idle");
-          setAuthCrossfading(false);
-          openGuideIfFirstVisit();
-        }, fadeMs);
-      }, holdMs);
-    } catch (err) {
-      await minTrackBeat;
-      setError(err.message);
-      setAuthPhase("error");
-      authTimerRef.current = setTimeout(() => setAuthPhase("idle"), 1400);
-    }
-  }
-
-  function handleGuestMode(options = {}) {
-    const demoProj = {
-      id: Date.now(),
-      title: DEMO_PROJECT_TITLE,
-      _isDemo: true,
-      graph_data: createDemoGraph(),
-    };
-    setIsGuest(true);
-    setShowHome(false);
-    setProjects([demoProj]);
-    if (options.openImmediately) {
-      setActiveProject(demoProj);
-    }
-    openGuideIfFirstVisit();
-  }
-
-  function handleNavigateHome() {
-    setActiveProject(null);
-    setAuthView("home");
-    setShowHome(true);
-    setViewPhase("entering");
-    window.scrollTo({ top: 0 });
-    viewTimersRef.current.forEach((id) => clearTimeout(id));
-    const tDone = setTimeout(() => setViewPhase("idle"), 320);
-    viewTimersRef.current = [tDone];
-  }
-
-  function handleReturnToDashboard() {
-    setActiveProject(null);
-    setShowHome(false);
-    window.scrollTo({ top: 0 });
-  }
-
-  async function handleCreateProject(e) {
+  async function handleCreateSubmit(e) {
     e.preventDefault();
     if (createPhase === "submitting") return;
     clearTimeout(createTimerRef.current);
-    setError("");
+    onClearError();
     const trimmed = newTitle.trim();
     if (!trimmed) {
-      setError("Enter a story title first");
+      onSetError("Enter a story title first");
       return;
     }
 
-    const blankGraph = createBlankStarterGraph();
     const minTrackBeat = new Promise((resolve) => setTimeout(resolve, 360));
     setCreatePhase("submitting");
 
-    if (isGuest) {
-      await minTrackBeat;
-      const localProj = {
-        id: Date.now(),
-        title: trimmed,
-        _isDemo: false,
-        graph_data: blankGraph,
-      };
-      setProjects((prev) => [localProj, ...prev]);
-      setNewTitle("");
-      setCreatePhase("done");
-      createTimerRef.current = setTimeout(() => setCreatePhase("idle"), 1100);
-      return;
-    }
-
     try {
-      const [created] = await Promise.all([
-        apiRequest(
-          "/projects",
-          {
-            method: "POST",
-            body: JSON.stringify({
-              title: trimmed,
-              graph_data: blankGraph,
-            }),
-          },
-          token
-        ),
-        minTrackBeat,
-      ]);
-      setProjects((prev) => [created, ...prev]);
+      await Promise.all([onCreateProject(trimmed), minTrackBeat]);
       setNewTitle("");
       setCreatePhase("done");
       createTimerRef.current = setTimeout(() => setCreatePhase("idle"), 1100);
     } catch (err) {
       await minTrackBeat;
-      setError(err.message);
+      onSetError(err.message);
       setCreatePhase("error");
       createTimerRef.current = setTimeout(() => setCreatePhase("idle"), 1400);
     }
   }
 
-  async function handleImportNewStory({ title, nodes, edges, cast }) {
-    setError("");
-    const cleanTitle = (title || "Imported story").trim();
-    const graphData = { nodes, edges, cast };
-
-    if (isGuest) {
-      const localProj = {
-        id: Date.now(),
-        title: cleanTitle,
-        _isDemo: false,
-        graph_data: graphData,
-      };
-      setProjects((prev) => [localProj, ...prev]);
-      setImportModalOpen(false);
-      setActiveProject(localProj);
-      return;
-    }
-
-    const created = await apiRequest(
-      "/projects",
-      {
-        method: "POST",
-        body: JSON.stringify({
-          title: cleanTitle,
-          graph_data: graphData,
-        }),
-      },
-      token
-    );
-    setProjects((prev) => [created, ...prev]);
+  async function handleImportSubmit(payload) {
+    const created = await onImportNewStory(payload);
     setImportModalOpen(false);
-    setActiveProject(created);
-  }
-
-  async function handleOpenProject(proj) {
-    if (openingProjectId !== null) return;
-    if (isGuest) {
-      setActiveProject(proj);
-      return;
-    }
-
-    setError("");
-    setOpeningProjectId(proj.id);
-
-    const inlineBeat = prefersReducedMotion() ? 0 : 220;
-    const minSweep = new Promise((resolve) => setTimeout(resolve, inlineBeat));
-
-    try {
-      const fetchPromise = apiRequest(`/projects/${proj.id}`, {}, token);
-      await minSweep;
-      setActiveProject({ ...proj, _loading: true });
-      const fullProject = await fetchPromise;
-      setActiveProject(fullProject);
-    } catch (err) {
-      setActiveProject(null);
-      setError(err.message);
-    } finally {
-      setOpeningProjectId(null);
+    if (created?.id) {
+      navigate(`/editor/${created.id}`, {
+        state: { prefetchedMeta: created },
+      });
     }
   }
 
-  async function handleDeleteProject(projectId) {
-    if (isGuest) {
-      setProjects((prev) => prev.filter((p) => p.id !== projectId));
-      return;
-    }
-
-    try {
-      await apiRequest(`/projects/${projectId}`, { method: "DELETE" }, token);
-      setProjects((prev) => prev.filter((p) => p.id !== projectId));
-    } catch (err) {
-      setError(err.message);
-    }
+  function handleOpenProject(proj) {
+    onClearError();
+    navigate(`/editor/${proj.id}`, {
+      state: { prefetchedMeta: proj },
+    });
   }
 
-  // --- SCREEN 1: PUBLIC LANDING HOMEPAGE & AUTH GATE (also accessible while signed in without logging out) ---
-  if ((!token && !isGuest) || showHome) {
-    const viewStageClass = [
-      "hp-view-stage",
-      viewPhase === "exiting" || authCrossfading ? "is-exiting" : "",
-      viewPhase === "entering" ? "is-entering" : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
+  const displayError = error || routeNotice;
 
-    return (
-      <>
-        {introActive && (
-          <LandingIntro
-            key={introRunId}
-            active={introActive}
-            runId={introRunId}
-            onSettleStart={handleIntroSettleStart}
-            onComplete={handleIntroComplete}
-          />
-        )}
-
-        <div className={viewStageClass}>
-          {authView === "home" || showHome ? (
-            <HomePage
-              theme={theme}
-              onThemeChange={handleThemeChange}
-              onLaunchGuest={() => handleGuestMode({ openImmediately: true })}
-              onOpenAuth={(mode) => {
-                setShowHome(false);
-                transitionPublicView("auth", mode);
-              }}
-              onOpenDashboard={handleReturnToDashboard}
-              isAuthenticated={isAuthenticated}
-              onReplayIntro={handleReplayIntro}
-              heroSettled={heroSettled}
-            />
-          ) : (
-            <div className="auth-shell">
-              <header className="auth-topbar">
-                <div className="auth-topbar-left">
-                  <button
-                    type="button"
-                    onClick={() => transitionPublicView("home")}
-                    className="brand-lockup-btn brand-lockup brand-lockup--interactive"
-                    title="Back to home"
-                    aria-label="Back to Sceneplot home"
-                  >
-                    <BrandMark size={32} />
-                    <span className="brand-wordmark">Sceneplot</span>
-                  </button>
-                  <span className="auth-topbar-sep" aria-hidden="true" />
-                  <button
-                    type="button"
-                    onClick={() => transitionPublicView("home")}
-                    className="btn-ghost btn-sm auth-overview-btn t-press"
-                  >
-                    <IconArrowLeft size={14} />
-                    <span>Overview</span>
-                  </button>
-                </div>
-                <ThemePicker theme={theme} onChange={handleThemeChange} />
-              </header>
-
-              <main className="auth-split">
-                <section className="auth-pane">
-                  <div className="auth-form-wrap">
-                    <h1 className="auth-heading">
-                      {isRegister ? "Create an account" : "Sign in to Sceneplot"}
-                    </h1>
-                    <p className="auth-subhead">
-                      {isRegister
-                        ? "Save RPG dialogue graphs, character casts, and branching choices to your account"
-                        : "Open your saved scripts and dialogue graphs"}
-                    </p>
-
-                    <ElasticSegmentedTabs
-                      options={AUTH_MODE_TABS}
-                      value={isRegister ? "register" : "login"}
-                      onChange={(mode) => {
-                        setIsRegister(mode === "register");
-                        setError("");
-                      }}
-                      ariaLabel="Authentication mode"
-                      fullWidth
-                      className="auth-mode-tabs"
-                    />
-
-                    <form onSubmit={handleAuthSubmit} className="auth-form">
-                      <label className="field">
-                        <span className="field-label">Email</span>
-                        <input
-                          type="email"
-                          placeholder="you@studio.com"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          required
-                        />
-                      </label>
-
-                      <label className="field">
-                        <span className="field-label">Password</span>
-                        <input
-                          type="password"
-                          placeholder="Enter password"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          required
-                        />
-                      </label>
-
-                      {error && <p className="field-error">{error}</p>}
-
-                      <MorphSubmitButton
-                        type="submit"
-                        status={authPhase}
-                        idleLabel={isRegister ? "Create account" : "Sign in"}
-                        doneLabel={isRegister ? "Account created" : "Signed in"}
-                        errorLabel={isRegister ? "Retry sign up" : "Retry sign in"}
-                        fullWidth
-                        className="auth-submit-morph"
-                      />
-                    </form>
-
-                    <div className="auth-secondary-row">
-                      <button
-                        type="button"
-                        onClick={() => handleGuestMode({ openImmediately: true })}
-                        className="btn-secondary btn-sm"
-                      >
-                        Try guest sandbox
-                      </button>
-                      <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                        No account required to explore
-                      </span>
-                    </div>
-                  </div>
-                </section>
-
-                <LoginGraphPreview />
-              </main>
-            </div>
-          )}
-        </div>
-      </>
-    );
-  }
-
-  // --- SCREEN 2: STORY EDITOR CANVAS ---
-  if (activeProject) {
-    return (
-      <>
-        <StoryEditor
-          key={activeProject.id}
-          project={activeProject}
-          isLoading={Boolean(activeProject._loading)}
-          isGuest={isGuest}
-          token={token}
-          theme={theme}
-          onThemeChange={handleThemeChange}
-          onOpenGuide={() => setGuideOpen(true)}
-          onBack={() => setActiveProject(null)}
-          onGoHome={handleNavigateHome}
-          onProjectSaved={(updatedProject) => {
-            setActiveProject(updatedProject);
-            setProjects((prev) =>
-              prev.map((p) => (p.id === updatedProject.id ? updatedProject : p))
-            );
-          }}
-        />
-        <FieldManualModal
-          open={guideOpen}
-          onClose={handleCloseGuide}
-          theme={theme}
-          onThemeChange={setTheme}
-        />
-      </>
-    );
-  }
-
-  // --- SCREEN 3: PROJECTS DASHBOARD ---
   return (
     <div className="dashboard-shell">
-      <nav className={`studio-nav ${showStickyDashboardTitle ? "is-scrolled" : ""}`.trim()}>
+      <nav className={`studio-nav ${dashboardScrolled ? "is-scrolled" : ""}`.trim()}>
         <div className="studio-nav-left">
           <button
             type="button"
-            onClick={handleNavigateHome}
+            onClick={onGoHome}
             className="brand-lockup-btn brand-lockup brand-lockup--interactive"
             title="Back to home"
             aria-label="Back to Sceneplot home"
@@ -712,9 +382,9 @@ function App() {
                 behavior: prefersReducedMotion() ? "auto" : "smooth",
               })
             }
-            className={`studio-nav-sticky-title ${showStickyDashboardTitle ? "is-visible" : ""}`.trim()}
-            tabIndex={showStickyDashboardTitle ? 0 : -1}
-            aria-hidden={!showStickyDashboardTitle}
+            className={`studio-nav-sticky-title ${dashboardScrolled ? "is-visible" : ""}`.trim()}
+            tabIndex={dashboardScrolled ? 0 : -1}
+            aria-hidden={!dashboardScrolled}
             title="Scroll back to top"
           >
             <span className="studio-nav-sticky-sep" aria-hidden="true">/</span>
@@ -726,7 +396,7 @@ function App() {
         <div className="studio-nav-right">
           <button
             type="button"
-            onClick={() => setGuideOpen(true)}
+            onClick={onOpenGuide}
             className="guide-trigger-btn t-press"
             title="Open Field Manual"
             aria-label="Open Field Manual"
@@ -735,30 +405,27 @@ function App() {
             <span>Guide</span>
           </button>
 
-          <ThemePicker theme={theme} onChange={handleThemeChange} />
+          <ThemePicker />
 
-          <div className="account-chip" title={isGuest ? "Guest sandbox" : user?.email}>
-            <span className="account-avatar">
-              {isGuest ? "G" : (user?.email || "U").charAt(0).toUpperCase()}
-            </span>
-            <span>{isGuest ? "Guest sandbox" : user?.email}</span>
-          </div>
-
-          <button type="button" onClick={handleLogout} className="btn-ghost t-press">
-            {isGuest ? "Exit" : "Sign out"}
-          </button>
+          <AccountMenu
+            user={user}
+            isGuest={false}
+            variant="dashboard"
+            onLogout={onLogout}
+            onLogoutAll={onLogoutAll}
+          />
         </div>
       </nav>
 
       <main className="workspace-main">
         <div className="workspace-header">
-          <div className={`workspace-heading-group ${showStickyDashboardTitle ? "is-collapsed" : ""}`.trim()}>
+          <div className={`workspace-heading-group ${dashboardScrolled ? "is-collapsed" : ""}`.trim()}>
             <h1 className="workspace-title">Your stories</h1>
             <p className="workspace-subtitle">
               {projects.length === 1
                 ? "1 narrative workspace"
                 : `${projects.length} narrative workspaces`}
-              {isGuest ? " · Local sandbox" : " · Synced to cloud"}
+              {" · Synced to cloud"}
             </p>
           </div>
 
@@ -772,7 +439,7 @@ function App() {
               expandedWidth={220}
             />
 
-            <form onSubmit={handleCreateProject} className="create-bar">
+            <form onSubmit={handleCreateSubmit} className="create-bar">
               <input
                 type="text"
                 placeholder="Story title"
@@ -804,9 +471,9 @@ function App() {
           </div>
         </div>
 
-        {error && (
+        {displayError && (
           <p className="field-error" style={{ marginBottom: "16px" }}>
-            {error}
+            {displayError}
           </p>
         )}
 
@@ -834,79 +501,23 @@ function App() {
             </div>
           ) : (
             <div className="project-grid">
-              {filteredProjects.map((proj) => {
-                const isOpening = openingProjectId === proj.id;
-                return (
-                <article
-                  key={proj.id}
-                  className={`project-card ${isOpening ? "is-opening" : ""}`.trim()}
-                  aria-busy={isOpening}
-                >
-                  {isOpening && (
-                    <div className="project-card-progress t-progress" aria-hidden="true">
-                      <div className="t-progress-sweep" />
-                    </div>
-                  )}
+              {filteredProjects.map((proj) => (
+                <article key={proj.id} className="project-card">
                   <div className="project-card-art" onClick={() => handleOpenProject(proj)}>
-                    <span className="project-card-index">
-                      {isGuest ? "Sandbox" : `#${proj.id}`}
-                    </span>
-                    <svg width="208" height="72" viewBox="0 0 208 72" fill="none" aria-hidden="true">
-                      <path
-                        d="M56 36 C80 36, 80 18, 104 18 M56 36 C80 36, 80 54, 104 54 M156 18 L180 18"
-                        stroke="var(--edge-color)"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                      />
-                      <rect
-                        x="8"
-                        y="24"
-                        width="48"
-                        height="24"
-                        rx="6"
-                        fill="var(--node-solid, var(--bg-panel))"
-                        stroke="var(--border-strong)"
-                        strokeWidth="1"
-                      />
-                      <rect x="8" y="29" width="2.5" height="14" rx="1" fill="var(--kind-narration)" />
-                      <rect
-                        x="104"
-                        y="6"
-                        width="52"
-                        height="24"
-                        rx="6"
-                        fill="var(--node-solid, var(--bg-panel))"
-                        stroke="var(--border-strong)"
-                        strokeWidth="1"
-                      />
-                      <rect x="104" y="11" width="2.5" height="14" rx="1" fill="var(--kind-dialogue)" />
-                      <rect
-                        x="104"
-                        y="42"
-                        width="52"
-                        height="24"
-                        rx="6"
-                        fill="var(--node-solid, var(--bg-panel))"
-                        stroke="var(--border-strong)"
-                        strokeWidth="1"
-                      />
-                      <rect x="104" y="47" width="2.5" height="14" rx="1" fill="var(--kind-action)" />
-                      <circle
-                        cx="188"
-                        cy="18"
-                        r="8"
-                        fill="var(--node-solid, var(--bg-panel))"
-                        stroke="var(--kind-ending)"
-                        strokeWidth="1.25"
-                      />
-                    </svg>
+                    <span className="project-card-index">#{proj.id}</span>
+                    <StoryPreviewSvg
+                      preview={
+                        proj.preview ||
+                        (proj.graph_data ? buildStoryPreview(proj.graph_data) : null)
+                      }
+                    />
                   </div>
 
                   <div className="project-card-body">
                     <div>
                       <h2 className="project-card-title">{proj.title}</h2>
                       <p className="project-card-meta">
-                        {isOpening ? "Opening studio..." : formatUpdatedAt(proj.updated_at)}
+                        {formatUpdatedAt(proj.updated_at)}
                       </p>
                     </div>
 
@@ -914,16 +525,14 @@ function App() {
                       <button
                         type="button"
                         onClick={() => handleOpenProject(proj)}
-                        disabled={openingProjectId !== null}
-                        className={`btn-secondary btn-sm project-open-btn t-press ${isOpening ? "is-opening" : ""}`.trim()}
+                        className="btn-secondary btn-sm project-open-btn t-press"
                       >
                         <span className="project-open-sweep" aria-hidden="true" />
-                        <span>{isOpening ? "Opening..." : "Open studio"}</span>
-                        {!isOpening && <IconArrowRight />}
+                        <span>Open studio</span>
+                        <IconArrowRight />
                       </button>
                       <HoldToConfirmButton
-                        onConfirm={() => handleDeleteProject(proj.id)}
-                        disabled={isOpening}
+                        onConfirm={() => onDeleteProject(proj.id)}
                         className="btn-ghost btn-sm"
                         holdingLabel="Hold to delete..."
                         title={`Press and hold to delete "${proj.title}"`}
@@ -934,27 +543,439 @@ function App() {
                     </div>
                   </div>
                 </article>
-                );
-              })}
+              ))}
             </div>
           )}
         </ShimmerHandoff>
       </main>
 
-      <FieldManualModal
-        open={guideOpen}
-        onClose={handleCloseGuide}
-        theme={theme}
-        onThemeChange={setTheme}
-      />
-
       <ScriptImportModal
         open={importModalOpen}
         mode="dashboard"
         onClose={() => setImportModalOpen(false)}
-        onImport={handleImportNewStory}
+        onImport={handleImportSubmit}
       />
     </div>
+  );
+}
+
+function App() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const locationPathRef = useRef(location.pathname);
+
+  useEffect(() => {
+    locationPathRef.current = location.pathname;
+  }, [location.pathname]);
+
+  const [token, setToken] = useState(() => localStorage.getItem("sceneplot_token"));
+  const [user, setUser] = useState(() => {
+    const saved = localStorage.getItem("sceneplot_user");
+    try {
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  // Act 1 preloader (once per browser session on "/", skipped under prefers-reduced-motion)
+  const [introActive, setIntroActive] = useState(
+    () =>
+      location.pathname === "/" &&
+      !localStorage.getItem("sceneplot_token") &&
+      shouldPlayIntro()
+  );
+  const [introRunId, setIntroRunId] = useState(0);
+  const [heroSettled, setHeroSettled] = useState(
+    () =>
+      location.pathname !== "/" ||
+      Boolean(localStorage.getItem("sceneplot_token")) ||
+      !shouldPlayIntro()
+  );
+
+  const [sessionNotice, setSessionNotice] = useState("");
+  const [dashboardError, setDashboardError] = useState("");
+  const [authCrossfading, setAuthCrossfading] = useState(false);
+
+  const [projects, setProjects] = useState([]);
+  const [loadedToken, setLoadedToken] = useState(null);
+  const [guideOpen, setGuideOpen] = useState(
+    () =>
+      Boolean(localStorage.getItem("sceneplot_token")) &&
+      localStorage.getItem(ONBOARDING_STORAGE_KEY) !== "true"
+  );
+
+  const isAuthenticated = Boolean(token);
+  const projectsLoading = Boolean(token) && loadedToken !== token;
+
+  // Apply initial saved theme attribute once on mount (subsequent theme swaps run directly via themes.js without re-rendering App or StoryEditor)
+  useEffect(() => {
+    applyTheme(getCurrentTheme());
+  }, []);
+
+  // Scroll to top cleanly when switching between top-level pages
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, [location.pathname]);
+
+  const handleOpenGuide = useCallback(() => {
+    setGuideOpen(true);
+  }, []);
+
+  const openGuideIfFirstVisit = useCallback(() => {
+    if (localStorage.getItem(ONBOARDING_STORAGE_KEY) !== "true") {
+      setGuideOpen(true);
+    }
+  }, []);
+
+  const handleCloseGuide = useCallback(() => {
+    localStorage.setItem(ONBOARDING_STORAGE_KEY, "true");
+    setGuideOpen(false);
+  }, []);
+
+  const handleGoHome = useCallback(() => {
+    navigate("/");
+  }, [navigate]);
+
+  const handleLaunchGuest = useCallback(() => {
+    openGuideIfFirstVisit();
+    navigate("/editor/guest");
+  }, [navigate, openGuideIfFirstVisit]);
+
+  const handleOpenAuth = useCallback(
+    (mode = "login") => {
+      setDashboardError("");
+      navigate("/login", { state: { mode } });
+    },
+    [navigate]
+  );
+
+  const handleOpenDashboard = useCallback(() => {
+    navigate("/stories");
+  }, [navigate]);
+
+  const handleReplayIntro = useCallback(() => {
+    window.scrollTo({ top: 0, behavior: "auto" });
+    if (prefersReducedMotion()) {
+      setHeroSettled(true);
+      return;
+    }
+    setHeroSettled(false);
+    setIntroRunId((n) => n + 1);
+    setIntroActive(true);
+  }, []);
+
+  const handleIntroSettleStart = useCallback(() => {
+    setHeroSettled(true);
+  }, []);
+
+  const handleIntroComplete = useCallback(() => {
+    setIntroActive(false);
+    setHeroSettled(true);
+  }, []);
+
+  const clearLocalSession = useCallback(
+    (options = {}) => {
+      const { redirectTo = "/login", notice = "", preserveFrom = false } = options;
+      localStorage.removeItem("sceneplot_token");
+      localStorage.removeItem("sceneplot_user");
+      setToken(null);
+      setLoadedToken(null);
+      setUser(null);
+      setProjects([]);
+      setDashboardError("");
+      setAuthCrossfading(false);
+      setSessionNotice(notice);
+      setIntroActive(false);
+      setHeroSettled(true);
+
+      const currentPath = locationPathRef.current;
+      const fromPath =
+        preserveFrom &&
+        (currentPath === "/stories" ||
+          (currentPath.startsWith("/editor/") && currentPath !== "/editor/guest"))
+          ? currentPath
+          : undefined;
+
+      navigate(redirectTo, {
+        replace: true,
+        state: fromPath ? { from: fromPath } : undefined,
+      });
+    },
+    [navigate]
+  );
+
+  const handleLogout = useCallback(async () => {
+    const activeToken = token;
+    if (activeToken) {
+      await apiRequest(
+        "/auth/logout",
+        { method: "POST", skipAuthRedirect: true },
+        activeToken
+      ).catch(() => {});
+    }
+    clearLocalSession({ redirectTo: "/login", notice: "" });
+  }, [token, clearLocalSession]);
+
+  const handleLogoutAll = useCallback(async () => {
+    const activeToken = token;
+    if (activeToken) {
+      await apiRequest(
+        "/auth/logout-all",
+        { method: "POST", skipAuthRedirect: true },
+        activeToken
+      );
+    }
+    clearLocalSession({
+      redirectTo: "/login",
+      notice: "Signed out of all devices — sign in again to continue.",
+    });
+  }, [token, clearLocalSession]);
+
+  // Global 401 Unauthorized handler: clear auth state and redirect cleanly to /login
+  useEffect(() => {
+    return registerUnauthorizedHandler(() => {
+      clearLocalSession({
+        redirectTo: "/login",
+        notice: "Your session expired — please sign in again",
+        preserveFrom: true,
+      });
+    });
+  }, [clearLocalSession]);
+
+  // Fetch user's stories whenever authenticated
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    apiRequest("/projects", {}, token)
+      .then((data) => {
+        if (!cancelled) setProjects(data);
+      })
+      .catch((err) => {
+        if (!cancelled && err.status !== 401) {
+          setDashboardError(err.message || "Could not load your stories.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadedToken(token);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  const handleAuthSuccess = useCallback(
+    (data) => {
+      localStorage.setItem("sceneplot_token", data.access_token);
+      localStorage.setItem("sceneplot_user", JSON.stringify(data.user));
+      setToken(data.access_token);
+      setUser(data.user);
+      setSessionNotice("");
+      setDashboardError("");
+      openGuideIfFirstVisit();
+
+      const fromTarget =
+        typeof location.state?.from === "string" &&
+        location.state.from.startsWith("/") &&
+        location.state.from !== "/login"
+          ? location.state.from
+          : "/stories";
+      navigate(fromTarget, { replace: true });
+    },
+    [location.state, navigate, openGuideIfFirstVisit]
+  );
+
+  const handleCreateProject = useCallback(
+    async (title) => {
+      const blankGraph = createBlankStarterGraph();
+      const created = await apiRequest(
+        "/projects",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            title,
+            graph_data: blankGraph,
+          }),
+        },
+        token
+      );
+      setProjects((prev) => [created, ...prev]);
+      return created;
+    },
+    [token]
+  );
+
+  const handleImportNewStory = useCallback(
+    async ({ title, nodes, edges, cast }) => {
+      setDashboardError("");
+      const cleanTitle = (title || "Imported story").trim();
+      const graphData = { nodes, edges, cast };
+      const created = await apiRequest(
+        "/projects",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            title: cleanTitle,
+            graph_data: graphData,
+          }),
+        },
+        token
+      );
+      setProjects((prev) => [created, ...prev]);
+      return created;
+    },
+    [token]
+  );
+
+  const handleDeleteProject = useCallback(
+    async (projectId) => {
+      try {
+        await apiRequest(`/projects/${projectId}`, { method: "DELETE" }, token);
+        setProjects((prev) => prev.filter((p) => p.id !== projectId));
+      } catch (err) {
+        if (err.status !== 401) {
+          setDashboardError(err.message);
+        }
+      }
+    },
+    [token]
+  );
+
+  const handleProjectSaved = useCallback((updatedProject) => {
+    const withPreview = {
+      ...updatedProject,
+      preview:
+        updatedProject.preview ||
+        (updatedProject.graph_data ? buildStoryPreview(updatedProject.graph_data) : undefined),
+    };
+    setProjects((prev) => {
+      const exists = prev.some((p) => p.id === withPreview.id);
+      if (!exists) return [withPreview, ...prev];
+      return prev.map((p) => (p.id === withPreview.id ? withPreview : p));
+    });
+  }, []);
+
+  const clearDashboardError = useCallback(() => setDashboardError(""), []);
+  const clearSessionNotice = useCallback(() => setSessionNotice(""), []);
+
+  const authInitialMode = location.state?.mode === "register" ? "register" : "login";
+
+  return (
+    <>
+      {introActive && location.pathname === "/" && (
+        <LandingIntro
+          key={introRunId}
+          active={introActive}
+          runId={introRunId}
+          onSettleStart={handleIntroSettleStart}
+          onComplete={handleIntroComplete}
+        />
+      )}
+
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <div className="hp-view-stage">
+              <HomePage
+                onLaunchGuest={handleLaunchGuest}
+                onOpenAuth={handleOpenAuth}
+                onOpenDashboard={handleOpenDashboard}
+                isAuthenticated={isAuthenticated}
+                onReplayIntro={handleReplayIntro}
+                heroSettled={heroSettled}
+              />
+            </div>
+          }
+        />
+
+        <Route
+          path="/login"
+          element={
+            isAuthenticated ? (
+              <Navigate to="/stories" replace />
+            ) : (
+              <div className={`hp-view-stage ${authCrossfading ? "is-exiting" : ""}`.trim()}>
+                <AuthScreen
+                  key={authInitialMode}
+                  initialMode={authInitialMode}
+                  onBackHome={handleGoHome}
+                  onAuthSuccess={handleAuthSuccess}
+                  onStartGuest={handleLaunchGuest}
+                  onCrossfadeStart={setAuthCrossfading}
+                  sessionNotice={sessionNotice}
+                  onClearSessionNotice={clearSessionNotice}
+                />
+              </div>
+            )
+          }
+        />
+
+        <Route
+          path="/stories"
+          element={
+            isAuthenticated ? (
+              <StoriesDashboardRoute
+                user={user}
+                projects={projects}
+                projectsLoading={projectsLoading}
+                error={dashboardError}
+                onClearError={clearDashboardError}
+                onSetError={setDashboardError}
+                onCreateProject={handleCreateProject}
+                onImportNewStory={handleImportNewStory}
+                onDeleteProject={handleDeleteProject}
+                onOpenGuide={handleOpenGuide}
+                onGoHome={handleGoHome}
+                onLogout={handleLogout}
+                onLogoutAll={handleLogoutAll}
+              />
+            ) : (
+              <Navigate to="/login" state={{ from: "/stories" }} replace />
+            )
+          }
+        />
+
+        <Route
+          path="/editor/guest"
+          element={
+            <GuestEditorRoute
+              onOpenGuide={handleOpenGuide}
+              onGoHome={handleGoHome}
+            />
+          }
+        />
+
+        <Route
+          path="/editor/:storyId"
+          element={
+            isAuthenticated ? (
+              <StoryEditorRoute
+                token={token}
+                user={user}
+                projects={projects}
+                onOpenGuide={handleOpenGuide}
+                onGoHome={handleGoHome}
+                onLogout={handleLogout}
+                onLogoutAll={handleLogoutAll}
+                onProjectSaved={handleProjectSaved}
+              />
+            ) : (
+              <Navigate to="/login" state={{ from: location.pathname }} replace />
+            )
+          }
+        />
+
+        <Route
+          path="*"
+          element={<Navigate to={isAuthenticated ? "/stories" : "/"} replace />}
+        />
+      </Routes>
+
+      <FieldManualModal open={guideOpen} onClose={handleCloseGuide} />
+    </>
   );
 }
 

@@ -473,3 +473,82 @@ export function IconExpandStudio({ size = 15 }) {
     </IconBase>
   );
 }
+
+export function IconEye({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" />
+      <circle cx="12" cy="12" r="2.75" />
+    </IconBase>
+  );
+}
+
+export function IconEyeOff({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M17.94 17.94A10.1 10.1 0 0 1 12 19.5c-6 0-9.5-7.5-9.5-7.5a18.5 18.5 0 0 1 4.28-4.96" />
+      <path d="M9.9 5.34A9.4 9.4 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a18.4 18.4 0 0 1-2.16 3.04" />
+      <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+      <line x1="3" y1="3" x2="21" y2="21" />
+    </IconBase>
+  );
+}
+
+export function IconLock({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </IconBase>
+  );
+}
+
+export function IconLogOut({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <polyline points="16 17 21 12 16 7" />
+      <line x1="21" y1="12" x2="9" y2="12" />
+    </IconBase>
+  );
+}
+
+export function IconShieldCheck({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+      <polyline points="9 12 11 14 15 10" />
+    </IconBase>
+  );
+}
+
+export function IconMonitorOff({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M17 17H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h1" />
+      <path d="M9 3h11a2 2 0 0 1 2 2v10a2 2 0 0 1-.59 1.41" />
+      <path d="M12 17v4" />
+      <path d="M8 21h8" />
+      <line x1="2" y1="2" x2="22" y2="22" />
+    </IconBase>
+  );
+}
+
+export function IconAlertTriangle({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+      <line x1="12" y1="9" x2="12" y2="13" />
+      <line x1="12" y1="17" x2="12.01" y2="17" />
+    </IconBase>
+  );
+}
+
+export function IconMail({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <rect x="2" y="4" width="20" height="16" rx="2" />
+      <polyline points="22 6 12 13 2 6" />
+    </IconBase>
+  );
+}

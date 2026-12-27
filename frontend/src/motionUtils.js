@@ -26,51 +26,114 @@ export function markIntroSeen() {
   }
 }
 
+let pendingThemeCleanupRaf1 = 0;
+let pendingThemeCleanupRaf2 = 0;
+let activeThemeTransitionSeq = 0;
+
+function cancelPendingThemeCleanup() {
+  if (pendingThemeCleanupRaf1) {
+    cancelAnimationFrame(pendingThemeCleanupRaf1);
+    pendingThemeCleanupRaf1 = 0;
+  }
+  if (pendingThemeCleanupRaf2) {
+    cancelAnimationFrame(pendingThemeCleanupRaf2);
+    pendingThemeCleanupRaf2 = 0;
+  }
+}
+
+function scheduleDoubleRafThemeCleanup(root, seq) {
+  cancelPendingThemeCleanup();
+  pendingThemeCleanupRaf1 = requestAnimationFrame(() => {
+    pendingThemeCleanupRaf1 = 0;
+    pendingThemeCleanupRaf2 = requestAnimationFrame(() => {
+      pendingThemeCleanupRaf2 = 0;
+      if (seq === activeThemeTransitionSeq) {
+        root.classList.remove("theme-switching");
+      }
+    });
+  });
+}
+
+function resolveThemeOrigin(sourceOrigin) {
+  const fallback = {
+    x: Math.round(window.innerWidth / 2),
+    y: Math.round(window.innerHeight / 2),
+  };
+  if (!sourceOrigin) return fallback;
+
+  // Explicit { x, y } coordinates
+  if (
+    typeof sourceOrigin.x === "number" &&
+    typeof sourceOrigin.y === "number" &&
+    Number.isFinite(sourceOrigin.x) &&
+    Number.isFinite(sourceOrigin.y)
+  ) {
+    return { x: Math.round(sourceOrigin.x), y: Math.round(sourceOrigin.y) };
+  }
+
+  // Pointer click event (clientX/clientY non-zero)
+  if (
+    typeof sourceOrigin.clientX === "number" &&
+    typeof sourceOrigin.clientY === "number" &&
+    (sourceOrigin.clientX !== 0 || sourceOrigin.clientY !== 0)
+  ) {
+    return {
+      x: Math.round(sourceOrigin.clientX),
+      y: Math.round(sourceOrigin.clientY),
+    };
+  }
+
+  // Keyboard activation or direct DOM element — use button/swatch center
+  const targetEl =
+    sourceOrigin?.currentTarget?.getBoundingClientRect
+      ? sourceOrigin.currentTarget
+      : sourceOrigin?.getBoundingClientRect
+        ? sourceOrigin
+        : null;
+
+  if (targetEl) {
+    const rect = targetEl.getBoundingClientRect();
+    if (rect.width > 0 || rect.height > 0) {
+      return {
+        x: Math.round(rect.left + rect.width / 2),
+        y: Math.round(rect.top + rect.height / 2),
+      };
+    }
+  }
+
+  return fallback;
+}
+
 /**
- * Circular View-Transition theme wipe radiating from the clicked element's center (x, y).
- * Safely falls back to instant switch when View Transitions API is unavailable or reduced motion is enabled.
+ * 60 FPS GPU-composited circular View-Transition reveal radiating from the clicked button/swatch.
+ * Suppresses per-element CSS transitions/animations via `html.theme-switching` during the swap
+ * so large workflow graphs never trigger CPU transition storms.
+ * Falls back cleanly to an instant switch + double-rAF cleanup when View Transitions API is
+ * unavailable or `prefers-reduced-motion: reduce` is active.
  */
-export function runThemeCircularWipe(sourceEventOrEl, commitThemeChange) {
+export function runThemeTransition(commitThemeChange, sourceOrigin = null) {
   if (typeof window === "undefined" || typeof document === "undefined") {
     commitThemeChange();
     return;
   }
 
-  let x = window.innerWidth / 2;
-  let y = window.innerHeight / 2;
+  const root = document.documentElement;
+  const seq = ++activeThemeTransitionSeq;
+  cancelPendingThemeCleanup();
+  root.classList.add("theme-switching");
 
-  const targetEl =
-    sourceEventOrEl?.currentTarget?.getBoundingClientRect
-      ? sourceEventOrEl.currentTarget
-      : sourceEventOrEl?.getBoundingClientRect
-        ? sourceEventOrEl
-        : null;
-
-  if (targetEl) {
-    const rect = targetEl.getBoundingClientRect();
-    x = rect.left + rect.width / 2;
-    y = rect.top + rect.height / 2;
-  } else if (typeof sourceEventOrEl?.clientX === "number") {
-    x = sourceEventOrEl.clientX;
-    y = sourceEventOrEl.clientY;
+  if (prefersReducedMotion() || typeof document.startViewTransition !== "function") {
+    commitThemeChange();
+    scheduleDoubleRafThemeCleanup(root, seq);
+    return;
   }
 
+  const { x, y } = resolveThemeOrigin(sourceOrigin);
   const endRadius = Math.hypot(
     Math.max(x, window.innerWidth - x),
     Math.max(y, window.innerHeight - y)
   );
 
-  const root = document.documentElement;
-  root.style.setProperty("--wipe-x", `${Math.round(x)}px`);
-  root.style.setProperty("--wipe-y", `${Math.round(y)}px`);
-  root.style.setProperty("--wipe-end-radius", `${Math.ceil(endRadius)}px`);
-
-  if (prefersReducedMotion() || typeof document.startViewTransition !== "function") {
-    commitThemeChange();
-    return;
-  }
-
-  root.classList.add("theme-wiping", "is-theme-wiping");
   let transition;
   try {
     transition = document.startViewTransition(() => {
@@ -79,14 +142,44 @@ export function runThemeCircularWipe(sourceEventOrEl, commitThemeChange) {
       });
     });
   } catch {
-    root.classList.remove("theme-wiping", "is-theme-wiping");
     commitThemeChange();
+    scheduleDoubleRafThemeCleanup(root, seq);
     return;
   }
 
+  transition.ready
+    .then(() => {
+      if (seq !== activeThemeTransitionSeq) return;
+      document.documentElement.animate(
+        {
+          clipPath: [
+            `circle(0px at ${x}px ${y}px)`,
+            `circle(${endRadius}px at ${x}px ${y}px)`,
+          ],
+        },
+        {
+          duration: 460,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          pseudoElement: "::view-transition-new(root)",
+        }
+      );
+    })
+    .catch(() => {
+      // Ignore AbortError when rapid theme clicks supersede an in-flight transition
+    });
+
   transition.finished.finally(() => {
-    root.classList.remove("theme-wiping", "is-theme-wiping");
+    if (seq === activeThemeTransitionSeq) {
+      root.classList.remove("theme-switching");
+    }
   });
+}
+
+/**
+ * Backward-compatible alias used by callers passing `(sourceEventOrEl, commitThemeChange)`.
+ */
+export function runThemeCircularWipe(sourceEventOrEl, commitThemeChange) {
+  runThemeTransition(commitThemeChange, sourceEventOrEl);
 }
 
 export function readCssMs(varName, fallback) {

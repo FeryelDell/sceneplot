@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ReactFlow,
   Background,
@@ -21,11 +21,11 @@ import SceneStudioModal from "./SceneStudioModal";
 import MediaPositionPicker from "./MediaPositionPicker";
 import { EditorCanvasContext } from "./EditorCanvasContext";
 import ThemePicker from "./ThemePicker";
+import AccountMenu from "./AccountMenu";
 import CanvasDock from "./CanvasDock";
 import CastModal from "./CastModal";
 import ScriptImportModal from "./ScriptImportModal";
 import { normalizeSpeakerKey } from "./scriptImporter";
-import { THEMES } from "./themes";
 import { compressImageToDataUrl } from "./imageUtils";
 import {
   GROUP_FRAME_COLORS,
@@ -359,12 +359,6 @@ const MOOD_OPTIONS = [
   { value: "Sarcastic", label: "Sarcastic", swatch: "#94D15A" },
 ];
 
-const GRID_VARIANTS = {
-  dots: BackgroundVariant.Dots,
-  lines: BackgroundVariant.Lines,
-  cross: BackgroundVariant.Cross,
-};
-
 const nodeTypes = {
   dialogue: DialogueNode,
   reroute: RerouteNode,
@@ -378,13 +372,13 @@ const MULTI_SELECT_KEYS = ["Shift", "Meta", "Control"];
 const PAN_ON_DRAG_MIDDLE = [1];
 
 function getMinimapNodeColor(n) {
-  if (n.type === "sceneGroup") return "rgba(240, 185, 75, 0.14)";
-  if (n.type === "reroute") return "rgba(154, 166, 188, 0.55)";
+  if (n.type === "sceneGroup") return "color-mix(in srgb, var(--accent) 16%, transparent)";
+  if (n.type === "reroute") return "color-mix(in srgb, var(--text-muted) 55%, transparent)";
   const kind = n.data?.kind || "dialogue";
-  if (kind === "narration") return "#7EA6F6";
-  if (kind === "action") return "#4EA89B";
-  if (kind === "ending") return "#E05263";
-  return "#F0B94B";
+  if (kind === "narration") return "var(--kind-narration)";
+  if (kind === "action") return "var(--kind-action)";
+  if (kind === "ending") return "var(--kind-ending)";
+  return "var(--kind-dialogue)";
 }
 
 function cleanEdgePayloadData(data) {
@@ -570,18 +564,22 @@ function normalizeNodeList(rawNodes) {
       };
     }
     if (n.type === "sceneGroup") {
+      const gw = Math.max(240, Math.round(n.data?.width || 440));
+      const gh = Math.max(180, Math.round(n.data?.height || 320));
       return {
         ...n,
         type: "sceneGroup",
         zIndex: -10,
         dragHandle: ".scene-group-header",
         selectable: true,
+        initialWidth: gw,
+        initialHeight: gh,
         data: {
           title: n.data?.title || "Scene Group",
           groupKey: n.data?.groupKey || "",
           color: n.data?.color || "#F0B94B",
-          width: Math.max(240, Math.round(n.data?.width || 440)),
-          height: Math.max(180, Math.round(n.data?.height || 320)),
+          width: gw,
+          height: gh,
           sceneCount: n.data?.sceneCount || 0,
           branchCount: n.data?.branchCount || 0,
         },
@@ -591,6 +589,7 @@ function normalizeNodeList(rawNodes) {
     return {
       ...n,
       type: "dialogue",
+      initialWidth: 320,
       data: {
         kind: n.data?.kind ?? "dialogue",
         title: n.data?.title ?? "",
@@ -640,16 +639,17 @@ function resolveInitialGraph(project, isGuest) {
   };
 }
 
-export default function StoryEditor({
+function StoryEditor({
   project,
   isLoading = false,
   isGuest,
+  user = null,
   token,
-  theme,
-  onThemeChange,
   onOpenGuide,
   onBack,
   onGoHome,
+  onLogout,
+  onLogoutAll,
   onProjectSaved,
 }) {
   const initialGraph = useMemo(
@@ -878,8 +878,6 @@ export default function StoryEditor({
       };
     });
   }, [setNodes, setEdges, markDirty]);
-
-  const activeThemeObj = THEMES.find((t) => t.id === theme) || THEMES[0];
 
   const handleNodesChangeWrapped = useCallback(
     (changes) => {
@@ -1410,6 +1408,8 @@ export default function StoryEditor({
       dragHandle: ".scene-group-header",
       selectable: true,
       selected: true,
+      initialWidth: gw,
+      initialHeight: gh,
       position: { x: gx, y: gy },
       data: {
         title,
@@ -2780,7 +2780,7 @@ export default function StoryEditor({
   }
 
   async function handleSave() {
-    if (savePhase === "saving") return;
+    if (savePhase === "saving") return true;
     clearTimeout(saveResetTimerRef.current);
 
     const tickAtStart = editTickRef.current;
@@ -2800,7 +2800,7 @@ export default function StoryEditor({
       setSaveStatus("Saved locally");
       setSavePhase("saved");
       saveResetTimerRef.current = setTimeout(() => setSavePhase("idle"), 1400);
-      return;
+      return true;
     }
 
     try {
@@ -2825,11 +2825,13 @@ export default function StoryEditor({
       setSaveStatus("Saved to cloud");
       setSavePhase("saved");
       saveResetTimerRef.current = setTimeout(() => setSavePhase("idle"), 1400);
+      return true;
     } catch (err) {
       await minTrackBeat;
       setSaveStatus(`Save failed: ${err.message}`);
       setSavePhase("error");
       saveResetTimerRef.current = setTimeout(() => setSavePhase("idle"), 1800);
+      return false;
     }
   }
 
@@ -3108,6 +3110,13 @@ export default function StoryEditor({
     onGoHome?.();
   }
 
+  async function handleBackClick() {
+    if (!isGuest && autosave && isDirty && savePhase !== "saving") {
+      await handleSave();
+    }
+    onBack?.();
+  }
+
   return (
     <div className="editor-shell">
       {/* Clean 3-Zone Top Bar (52px height, zero clutter) */}
@@ -3125,9 +3134,9 @@ export default function StoryEditor({
             </button>
           )}
 
-          <button type="button" onClick={onBack} className="btn-ghost btn-sm t-press">
+          <button type="button" onClick={handleBackClick} className="btn-ghost btn-sm t-press">
             <IconArrowLeft size={15} />
-            <span>Stories</span>
+            <span>{isGuest ? "Home" : "Stories"}</span>
           </button>
 
           <span className="editor-header-divider" aria-hidden="true" />
@@ -3230,7 +3239,18 @@ export default function StoryEditor({
             title="Save story (Ctrl+S)"
           />
 
-          <ThemePicker theme={theme} onChange={onThemeChange} />
+          <ThemePicker />
+
+          <AccountMenu
+            user={user}
+            isGuest={isGuest}
+            variant="editor"
+            hasUnsavedChanges={!isGuest && isDirty}
+            autosave={autosave}
+            onSaveBeforeLogout={handleSave}
+            onLogout={onLogout}
+            onLogoutAll={onLogoutAll}
+          />
         </div>
       </header>
 
@@ -3505,7 +3525,7 @@ export default function StoryEditor({
                 onNodeDoubleClick={handleNodeDoubleClick}
                 onEdgeClick={handleEdgeClick}
                 onPaneClick={handlePaneClick}
-                colorMode={activeThemeObj.mode}
+                colorMode="dark"
                 fitView
               >
                 <MarqueeSelectionWatchdog />
@@ -3514,21 +3534,37 @@ export default function StoryEditor({
                   <div ref={alignGuideRef} className="magnetic-align-guide" aria-hidden="true" />
                 </ViewportPortal>
                 <Background
-                  id="grid-minor"
-                  variant={GRID_VARIANTS[activeThemeObj.grid] || BackgroundVariant.Dots}
+                  id="grid-dots"
+                  className="rf-bg-layer rf-bg-dots"
+                  variant={BackgroundVariant.Dots}
                   gap={24}
-                  size={activeThemeObj.grid === "lines" ? 1 : 1.25}
+                  size={1.25}
                   color="var(--dot-color)"
                 />
-                {activeThemeObj.grid === "lines" && (
-                  <Background
-                    id="grid-major"
-                    variant={BackgroundVariant.Lines}
-                    gap={120}
-                    size={1}
-                    color="var(--grid-major)"
-                  />
-                )}
+                <Background
+                  id="grid-lines-minor"
+                  className="rf-bg-layer rf-bg-lines"
+                  variant={BackgroundVariant.Lines}
+                  gap={24}
+                  size={1}
+                  color="var(--dot-color)"
+                />
+                <Background
+                  id="grid-lines-major"
+                  className="rf-bg-layer rf-bg-lines"
+                  variant={BackgroundVariant.Lines}
+                  gap={120}
+                  size={1}
+                  color="var(--grid-major)"
+                />
+                <Background
+                  id="grid-cross"
+                  className="rf-bg-layer rf-bg-cross"
+                  variant={BackgroundVariant.Cross}
+                  gap={24}
+                  size={1.25}
+                  color="var(--dot-color)"
+                />
                 <CanvasDock
                   nodeCount={sceneNodeCount}
                   edgeCount={edges.length}
@@ -3541,8 +3577,8 @@ export default function StoryEditor({
                     nodeStrokeWidth={0}
                     nodeBorderRadius={4}
                     nodeColor={getMinimapNodeColor}
-                    maskColor="rgba(6, 10, 20, 0.58)"
-                    maskStrokeColor="rgba(240, 185, 75, 0.65)"
+                    maskColor="var(--minimap-mask, rgba(6, 10, 20, 0.58))"
+                    maskStrokeColor="var(--accent)"
                     maskStrokeWidth={1.5}
                   />
                 )}
@@ -4372,3 +4408,5 @@ export default function StoryEditor({
     </div>
   );
 }
+
+export default memo(StoryEditor);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { THEMES } from "./themes";
+import { THEMES, switchTheme, useTheme } from "./themes";
 import {
   BrandMark,
   IconArrowLeft,
@@ -90,7 +90,10 @@ const CAST_SAMPLES = [
 
 const TOTAL_STEPS = 4;
 
-export default function FieldManualModal({ open, onClose, theme, onThemeChange }) {
+export default function FieldManualModal({ open, onClose, theme: themeProp, onThemeChange: onThemeChangeProp }) {
+  const storeTheme = useTheme();
+  const theme = themeProp || storeTheme;
+  const onThemeChange = onThemeChangeProp || switchTheme;
   const [step, setStep] = useState(1);
   const [wasOpen, setWasOpen] = useState(open);
   const [sampleBeatId, setSampleBeatId] = useState("dialogue");
@@ -411,7 +414,7 @@ export default function FieldManualModal({ open, onClose, theme, onThemeChange }
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() => onThemeChange(t.id)}
+                        onClick={(e) => onThemeChange(t.id, e)}
                         className={`manual-theme-chip t-press ${theme === t.id ? "is-active" : ""}`.trim()}
                       >
                         <span

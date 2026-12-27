@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { THEMES } from "./themes";
+import { THEMES, switchTheme, useTheme } from "./themes";
 import ThemePicker from "./ThemePicker";
 import BackstageStage from "./BackstageStage";
 import {
@@ -856,8 +856,8 @@ const NAV_ITEMS = [
 ];
 
 export default function HomePage({
-  theme,
-  onThemeChange,
+  theme: themeProp,
+  onThemeChange: onThemeChangeProp,
   onLaunchGuest,
   onOpenAuth,
   onOpenDashboard,
@@ -865,6 +865,9 @@ export default function HomePage({
   onReplayIntro,
   heroSettled = true,
 }) {
+  const storeTheme = useTheme();
+  const theme = themeProp || storeTheme;
+  const onThemeChange = onThemeChangeProp || switchTheme;
   const shellRef = useRef(null);
   const footerRef = useRef(null);
   const [sceneRef, sceneRevealed] = useScrollReveal(0.12);

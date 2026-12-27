@@ -1,10 +1,29 @@
 import { useEffect, useRef, useState } from "react";
-import { THEMES } from "./themes";
+import { THEMES, switchTheme, useTheme } from "./themes";
 import { BrandMark, IconCheck, IconChevronDown, IconChevronUp, IconLayers } from "./Icons";
 import { IconSwap } from "./MotionPrimitives";
 import { useAnimatedPresence } from "./motionUtils";
 
-export default function ThemePicker({ theme, onChange }) {
+function extractClickOrigin(event) {
+  if (!event) return null;
+  if (
+    typeof event.clientX === "number" &&
+    typeof event.clientY === "number" &&
+    (event.clientX !== 0 || event.clientY !== 0)
+  ) {
+    return { x: event.clientX, y: event.clientY };
+  }
+  const rect = event.currentTarget?.getBoundingClientRect?.();
+  if (rect && (rect.width > 0 || rect.height > 0)) {
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  }
+  return null;
+}
+
+export default function ThemePicker({ theme: themeProp, onChange: onChangeProp }) {
+  const storeTheme = useTheme();
+  const theme = themeProp || storeTheme;
+  const onChange = onChangeProp || switchTheme;
   const [open, setOpen] = useState(false);
   const [iconKick, setIconKick] = useState(0);
   const containerRef = useRef(null);
@@ -74,8 +93,9 @@ export default function ThemePicker({ theme, onChange }) {
             role="menuitemradio"
             aria-checked={isOriginalActive}
             onClick={(e) => {
-              onChange(originalTheme.id, e);
+              const origin = extractClickOrigin(e);
               setOpen(false);
+              onChange(originalTheme.id, origin || e);
             }}
             className={`theme-card theme-card-original t-press ${isOriginalActive ? "active" : ""}`.trim()}
           >
@@ -128,8 +148,9 @@ export default function ThemePicker({ theme, onChange }) {
                   role="menuitemradio"
                   aria-checked={isActive}
                   onClick={(e) => {
-                    onChange(t.id, e);
+                    const origin = extractClickOrigin(e);
                     setOpen(false);
+                    onChange(t.id, origin || e);
                   }}
                   className={`theme-card t-press ${isActive ? "active" : ""}`.trim()}
                 >
