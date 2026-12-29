@@ -232,6 +232,9 @@ export default function BackstageStage({ variant = "hero" }) {
   const hasMovedRef = useRef(false);
 
   const initialLayout = computeStageLayout(isHero ? 1040 : 740, isHero ? 610 : 580, variant);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(max-width: 767px)").matches : false
+  );
   const [positions, setPositions] = useState(initialLayout.positions);
   const [isCompactStage, setIsCompactStage] = useState(Boolean(initialLayout.compact));
   const [canvasMinHeight, setCanvasMinHeight] = useState(initialLayout.minHeight);
@@ -248,6 +251,25 @@ export default function BackstageStage({ variant = "hero" }) {
   const [playBeat, setPlayBeat] = useState(false);
   const [playStep, setPlayStep] = useState(0);
   const [pulseCount, setPulseCount] = useState(0);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const syncViewport = (event) => {
+      const mobile = event.matches;
+      setIsMobileViewport(mobile);
+      if (mobile) {
+        dragRef.current = null;
+        setDraggingId(null);
+      }
+    };
+    if (mq.addEventListener) {
+      mq.addEventListener("change", syncViewport);
+      return () => mq.removeEventListener("change", syncViewport);
+    }
+    mq.addListener(syncViewport);
+    return () => mq.removeListener(syncViewport);
+  }, []);
 
   const measureLayout = useCallback(() => {
     const canvas = canvasRef.current;
@@ -367,6 +389,7 @@ export default function BackstageStage({ variant = "hero" }) {
   }
 
   function handleCardPointerDown(cardId, e) {
+    if (isMobileViewport) return;
     if (e.target.closest("button")) return;
     const el = e.currentTarget;
     el.setPointerCapture?.(e.pointerId);
@@ -385,6 +408,7 @@ export default function BackstageStage({ variant = "hero" }) {
   }
 
   function handleCardPointerMove(cardId, e) {
+    if (isMobileViewport) return;
     const drag = dragRef.current;
     if (!drag || drag.cardId !== cardId) return;
     const canvas = canvasRef.current;
@@ -405,6 +429,7 @@ export default function BackstageStage({ variant = "hero" }) {
   }
 
   function handleCardPointerUp(cardId, e) {
+    if (isMobileViewport) return;
     const drag = dragRef.current;
     if (!drag || drag.cardId !== cardId) return;
     e.currentTarget.releasePointerCapture?.(e.pointerId);
@@ -415,6 +440,11 @@ export default function BackstageStage({ variant = "hero" }) {
   function handleResetLayout() {
     hasMovedRef.current = false;
     setHasDragged(false);
+    if (isMobileViewport) {
+      setPlayBeat(false);
+      setPlayStep(0);
+      setActiveBranch("open");
+    }
     measureLayout();
   }
 
@@ -490,12 +520,12 @@ export default function BackstageStage({ variant = "hero" }) {
 
         <div className="stage-controls">
           {isHero && <span className="hp-stage-hint">Drag cards or click a branch</span>}
-          {hasDragged && (
+          {(hasDragged || (isMobileViewport && (playBeat || activeBranch !== "open"))) && (
             <button
               type="button"
               onClick={handleResetLayout}
               className="stage-play-btn t-press"
-              title="Reset card positions"
+              title={isMobileViewport ? "Reset scene demo" : "Reset card positions"}
             >
               <IconRotateCcw size={13} />
               <span>Reset</span>
@@ -512,8 +542,8 @@ export default function BackstageStage({ variant = "hero" }) {
 
       <div
         ref={canvasRef}
-        className={`${canvasClass} ${isCompactStage ? "is-compact-stage" : ""}`.trim()}
-        style={{ minHeight: `${canvasMinHeight}px` }}
+        className={`${canvasClass} ${isCompactStage ? "is-compact-stage" : ""} ${isMobileViewport ? "is-mobile-stack" : ""}`.trim()}
+        style={isMobileViewport ? undefined : { minHeight: `${canvasMinHeight}px` }}
       >
         <svg className="stage-wires-svg" aria-hidden="true">
           {/* Wire A: Open door (#E05263 Crimson) */}
@@ -635,7 +665,9 @@ export default function BackstageStage({ variant = "hero" }) {
           style={{
             "--node-kind-color": "var(--kind-dialogue)",
             "--mood-color": "#9D7BFF",
-            transform: `translate3d(${positions.source.x}px, ${positions.source.y}px, 0)`,
+            ...(isMobileViewport
+              ? {}
+              : { transform: `translate3d(${positions.source.x}px, ${positions.source.y}px, 0)` }),
           }}
           onMouseMove={handleSheenMove}
           onPointerDown={(e) => handleCardPointerDown("source", e)}
@@ -752,7 +784,9 @@ export default function BackstageStage({ variant = "hero" }) {
             "--node-kind-color": "var(--kind-action)",
             "--mood-color": "#F04D4D",
             "--branch-wire-color": WIRE_COLORS.open,
-            transform: `translate3d(${positions.branchA.x}px, ${positions.branchA.y}px, 0)`,
+            ...(isMobileViewport
+              ? {}
+              : { transform: `translate3d(${positions.branchA.x}px, ${positions.branchA.y}px, 0)` }),
           }}
           onMouseMove={handleSheenMove}
           onClick={() => selectBranch("open")}
@@ -833,7 +867,9 @@ export default function BackstageStage({ variant = "hero" }) {
             "--node-kind-color": "var(--kind-narration)",
             "--mood-color": "#5B8DEF",
             "--branch-wire-color": WIRE_COLORS.run,
-            transform: `translate3d(${positions.branchB.x}px, ${positions.branchB.y}px, 0)`,
+            ...(isMobileViewport
+              ? {}
+              : { transform: `translate3d(${positions.branchB.x}px, ${positions.branchB.y}px, 0)` }),
           }}
           onMouseMove={handleSheenMove}
           onClick={() => selectBranch("run")}

@@ -488,7 +488,7 @@ export function MorphSaveButton({
         aria-busy={isSaving}
         aria-live="polite"
         title={title}
-        className="t-morph-save-btn btn-primary btn-sm"
+        className={`t-morph-save-btn btn-primary btn-sm ${isSaving ? "is-saving" : ""} ${isSaved ? "is-saved" : ""} ${isError ? "is-error" : ""}`.trim()}
       >
         <span className="t-morph-track" aria-hidden="true">
           <span className="t-morph-track-fill" />
@@ -1227,7 +1227,7 @@ export function MorphSubmitButton({
         aria-live="polite"
         aria-label={ariaLabel}
         title={title}
-        className={`t-morph-save-btn t-morph-submit-btn btn-primary ${size === "sm" ? "btn-sm" : ""}`.trim()}
+        className={`t-morph-save-btn t-morph-submit-btn btn-primary ${size === "sm" ? "btn-sm" : ""} ${isSubmitting ? "is-saving" : ""} ${isDone ? "is-saved" : ""} ${isError ? "is-error" : ""}`.trim()}
       >
         <span className="t-morph-track" aria-hidden="true">
           <span className="t-morph-track-fill" />

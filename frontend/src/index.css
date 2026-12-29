@@ -5691,6 +5691,7 @@ input:focus, textarea:focus, select:focus {
 }
 
 .t-morph-save-btn[data-state="saving"] {
+  min-height: 0;
   height: 6px;
   padding: 0;
   border-radius: 999px;
@@ -5704,16 +5705,28 @@ input:focus, textarea:focus, select:focus {
 .t-morph-save-btn[data-state="saved"] {
   height: 32px;
   background: var(--choice, #4EA89B);
-  border-color: transparent;
-  color: #0B0F16;
+  background: color-mix(in srgb, var(--choice, #4EA89B) 82%, #ffffff);
+  border-color: color-mix(in srgb, var(--choice, #4EA89B) 68%, #05110F);
+  color: #05110F;
+  font-weight: 600;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 0 16px rgba(78, 168, 155, 0.26);
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 0 16px rgba(78, 168, 155, 0.28);
 }
 
 .t-morph-save-btn[data-state="saved"]:hover:not(:disabled) {
   background: var(--choice, #4EA89B);
-  color: #0B0F16;
+  background: color-mix(in srgb, var(--choice, #4EA89B) 82%, #ffffff);
+  color: #05110F;
+}
+
+.t-morph-save-btn[data-state="saved"] .t-morph-content {
+  color: #05110F;
+  font-weight: 600;
+}
+
+.t-morph-save-btn[data-state="saved"] .t-morph-check svg {
+  stroke-width: 2.35;
 }
 
 .t-morph-save-btn[data-state="error"] {
@@ -13182,16 +13195,65 @@ button.hp-yf-link-btn:active:not(:disabled) {
     min-height: 40px;
   }
 
+  /* Exempt MorphSaveButton & MorphSubmitButton saving state from 44px mobile min-height */
+  .t-morph-save-wrap,
+  .t-morph-submit-wrap {
+    height: 44px;
+  }
+
+  .t-morph-save-btn,
+  .t-morph-save-btn[data-state="saved"],
+  .t-morph-save-btn[data-state="error"],
+  .t-morph-submit-btn,
+  .t-morph-submit-btn[data-state="saved"],
+  .t-morph-submit-btn[data-state="error"],
+  .t-morph-submit--sm .t-morph-submit-btn,
+  .t-morph-submit--sm .t-morph-submit-btn[data-state="saved"],
+  .t-morph-submit--sm .t-morph-submit-btn[data-state="error"] {
+    min-height: 0;
+    height: 44px;
+  }
+
+  .t-morph-save-btn[data-state="saving"],
+  .t-morph-save-btn.is-saving,
+  .t-morph-submit-btn[data-state="saving"],
+  .t-morph-submit-btn.is-saving {
+    min-height: 0 !important;
+    height: 6px !important;
+    max-height: 6px !important;
+    padding: 0 !important;
+    border-radius: 999px !important;
+  }
+
   /* 4. Homepage Mobile Polish */
-  .hp-header-wrap {
-    padding-top: env(safe-area-inset-top, 0px);
-  }
-
+  .hp-header-wrap,
   .hp-header-wrap.is-scrolled {
-    padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 0;
+    padding: env(safe-area-inset-top, 0px) 0 0;
+    background: var(--bg-app);
+    isolation: isolate;
   }
 
-  .hp-header-inner {
+  .hp-header,
+  .hp-header-wrap.is-scrolled .hp-header {
+    max-width: 100%;
+    height: 56px;
+    border-radius: 0;
+    border-top: none;
+    border-left: none;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-app);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  .hp-header-wrap.is-scrolled .hp-header {
+    box-shadow: 0 8px 20px rgba(4, 8, 18, 0.34);
+  }
+
+  .hp-header-inner,
+  .hp-header-wrap.is-scrolled .hp-header-inner {
     grid-template-columns: auto 1fr;
     padding: 0 14px;
     gap: 10px;
@@ -13249,26 +13311,144 @@ button.hp-yf-link-btn:active:not(:disabled) {
     justify-content: center;
   }
 
+  .hp-stage-frame,
+  .auth-stage,
+  .hp-stage-canvas,
+  .stage-canvas {
+    touch-action: pan-y;
+  }
+
   .hp-stage-bar,
   .stage-top-bar {
-    padding: 14px 14px 0;
+    padding: 12px 12px 0;
     gap: 8px;
+  }
+
+  .hp-stage-hint {
+    display: none;
   }
 
   .stage-toolbar {
     height: auto;
-    min-height: 34px;
-    padding: 6px 10px;
+    min-height: 32px;
+    padding: 5px 10px;
+    gap: 6px;
+    font-size: 11px;
+    flex-wrap: wrap;
+  }
+
+  .stage-controls {
     gap: 8px;
     flex-wrap: wrap;
   }
 
+  .hp-stage-canvas,
+  .stage-canvas {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 18px 12px 14px;
+    min-height: 0 !important;
+    height: auto;
+    overflow: visible;
+  }
+
+  .hp-stage-canvas .stage-wires-svg,
+  .stage-canvas .stage-wires-svg,
+  .hp-stage-canvas .stage-wire-label,
+  .stage-canvas .stage-wire-label,
+  .hp-stage-canvas .stage-in-port,
+  .stage-canvas .stage-in-port {
+    display: none;
+  }
+
+  .scene-node.stage-card.stage-living-node,
   .scene-node.stage-card.stage-living-node.hp-stage-card-source,
   .scene-node.stage-card.stage-living-node.hp-stage-card-target,
   .scene-node.stage-card.stage-living-node.stage-card-source,
   .scene-node.stage-card.stage-living-node.stage-card-target {
-    width: calc(100% - 24px);
-    max-width: 344px;
+    position: relative;
+    top: auto;
+    left: auto;
+    transform: none !important;
+    width: 100%;
+    max-width: 100%;
+    cursor: pointer;
+    touch-action: pan-y;
+    font-size: 12px;
+  }
+
+  .hp-stage-canvas .stage-card-head,
+  .stage-canvas .stage-card-head {
+    padding: 9px 12px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .hp-stage-canvas .stage-card-title,
+  .stage-canvas .stage-card-title {
+    font-size: 12.5px;
+  }
+
+  .hp-stage-canvas .stage-card-body,
+  .stage-canvas .stage-card-body {
+    padding: 8px 12px 10px;
+    gap: 8px;
+    font-size: 12px;
+    line-height: 1.42;
+  }
+
+  .hp-stage-canvas .beat-item,
+  .stage-canvas .beat-item,
+  .hp-stage-canvas .beat-sfx,
+  .stage-canvas .beat-sfx,
+  .hp-stage-canvas .beat-ui,
+  .stage-canvas .beat-ui {
+    font-size: 12px;
+    line-height: 1.42;
+  }
+
+  .hp-stage-canvas .beat-sfx,
+  .stage-canvas .beat-sfx,
+  .hp-stage-canvas .beat-ui,
+  .stage-canvas .beat-ui {
+    padding: 6px 9px;
+  }
+
+  .hp-stage-canvas .stage-card-choices,
+  .stage-canvas .stage-card-choices {
+    padding: 2px 0;
+  }
+
+  .hp-stage-canvas .stage-choice-btn,
+  .stage-canvas .stage-choice-btn {
+    min-height: 36px;
+    padding: 7px 12px;
+    font-size: 12px;
+    gap: 6px;
+    white-space: normal;
+    touch-action: pan-y;
+  }
+
+  .hp-stage-canvas .stage-choice-tag,
+  .stage-canvas .stage-choice-tag {
+    font-size: 10.5px;
+    padding: 2px 6px;
+  }
+
+  .hp-stage-canvas .stage-card.is-dimmed,
+  .stage-canvas .stage-card.is-dimmed {
+    opacity: 0.72;
+  }
+
+  .hp-rpg-bar {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .hp-rpg-line {
+    font-size: 12.5px;
+    line-height: 1.42;
   }
 
   .hp-section {
