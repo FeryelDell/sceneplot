@@ -501,49 +501,53 @@ function StoriesDashboardRoute({
             </div>
           ) : (
             <div className="project-grid">
-              {filteredProjects.map((proj) => (
-                <article key={proj.id} className="project-card">
-                  <div className="project-card-art" onClick={() => handleOpenProject(proj)}>
-                    <span className="project-card-index">#{proj.id}</span>
-                    <StoryPreviewSvg
-                      preview={
-                        proj.preview ||
-                        (proj.graph_data ? buildStoryPreview(proj.graph_data) : null)
-                      }
-                    />
-                  </div>
+              {filteredProjects.map((proj) => {
+                const preview =
+                  proj.preview ||
+                  (proj.graph_data ? buildStoryPreview(proj.graph_data) : null);
+                const sceneCount = preview?.stats?.sceneCount;
+                const metaLine =
+                  typeof sceneCount === "number"
+                    ? `${sceneCount} ${sceneCount === 1 ? "scene" : "scenes"} · ${formatUpdatedAt(proj.updated_at)}`
+                    : formatUpdatedAt(proj.updated_at);
 
-                  <div className="project-card-body">
-                    <div>
-                      <h2 className="project-card-title">{proj.title}</h2>
-                      <p className="project-card-meta">
-                        {formatUpdatedAt(proj.updated_at)}
-                      </p>
+                return (
+                  <article key={proj.id} className="project-card">
+                    <div className="project-card-art" onClick={() => handleOpenProject(proj)}>
+                      <span className="project-card-index">#{proj.id}</span>
+                      <StoryPreviewSvg preview={preview} />
                     </div>
 
-                    <div className="project-card-actions">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenProject(proj)}
-                        className="btn-secondary btn-sm project-open-btn t-press"
-                      >
-                        <span className="project-open-sweep" aria-hidden="true" />
-                        <span>Open studio</span>
-                        <IconArrowRight />
-                      </button>
-                      <HoldToConfirmButton
-                        onConfirm={() => onDeleteProject(proj.id)}
-                        className="btn-ghost btn-sm"
-                        holdingLabel="Hold to delete..."
-                        title={`Press and hold to delete "${proj.title}"`}
-                        ariaLabel={`Hold to delete ${proj.title}`}
-                      >
-                        Delete story
-                      </HoldToConfirmButton>
+                    <div className="project-card-body">
+                      <div>
+                        <h2 className="project-card-title">{proj.title}</h2>
+                        <p className="project-card-meta tabular">{metaLine}</p>
+                      </div>
+
+                      <div className="project-card-actions">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenProject(proj)}
+                          className="btn-secondary btn-sm project-open-btn t-press"
+                        >
+                          <span className="project-open-sweep" aria-hidden="true" />
+                          <span>Open studio</span>
+                          <IconArrowRight />
+                        </button>
+                        <HoldToConfirmButton
+                          onConfirm={() => onDeleteProject(proj.id)}
+                          className="btn-ghost btn-sm"
+                          holdingLabel="Hold to delete..."
+                          title={`Press and hold to delete "${proj.title}"`}
+                          ariaLabel={`Hold to delete ${proj.title}`}
+                        >
+                          Delete story
+                        </HoldToConfirmButton>
+                      </div>
                     </div>
-                  </div>
-                </article>
-              ))}
+                  </article>
+                );
+              })}
             </div>
           )}
         </ShimmerHandoff>
@@ -728,7 +732,7 @@ function App() {
     }
     clearLocalSession({
       redirectTo: "/login",
-      notice: "Signed out of all devices — sign in again to continue.",
+      notice: "Signed out of all devices. Sign in again to continue.",
     });
   }, [token, clearLocalSession]);
 
@@ -737,7 +741,7 @@ function App() {
     return registerUnauthorizedHandler(() => {
       clearLocalSession({
         redirectTo: "/login",
-        notice: "Your session expired — please sign in again",
+        notice: "Your session expired. Please sign in again.",
         preserveFrom: true,
       });
     });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { IconArrowRight, IconCornerDownRight, IconRotateCcw } from "./Icons";
 import { prefersReducedMotion } from "./motionUtils";
 import { playSoftTick } from "./ambientAudio";
@@ -42,6 +42,7 @@ const SCRIPT_BLOCKS = [
 ];
 
 export default function ScriptToGraphDemo() {
+  const uid = useId().replace(/:/g, "");
   const sectionRef = useRef(null);
   const timersRef = useRef([]);
   const hasPlayedRef = useRef(false);
@@ -299,24 +300,50 @@ export default function ScriptToGraphDemo() {
               </div>
             </div>
 
-            {/* Colored SVG Bezier Wires (zero drop-shadow) */}
+            {/* Colored SVG Bezier Wires (sharp 1.5px stroke + subtle arrowheads, zero drop-shadow) */}
             <svg
               className="s2g-wires-svg"
               viewBox="0 0 88 214"
               fill="none"
               aria-hidden="true"
             >
+              <defs>
+                <marker
+                  id={`s2g-arrow-open-${uid}`}
+                  viewBox="0 0 8 8"
+                  refX="6"
+                  refY="4"
+                  markerWidth="5"
+                  markerHeight="5"
+                  orient="auto"
+                >
+                  <path d="M1 1.5 L6.5 4 L1 6.5 Z" fill="#E05263" />
+                </marker>
+                <marker
+                  id={`s2g-arrow-run-${uid}`}
+                  viewBox="0 0 8 8"
+                  refX="6"
+                  refY="4"
+                  markerWidth="5"
+                  markerHeight="5"
+                  orient="auto"
+                >
+                  <path d="M1 1.5 L6.5 4 L1 6.5 Z" fill="#7EA6F6" />
+                </marker>
+              </defs>
               <path
-                d="M 2 146 C 42 146, 46 52, 86 52"
+                d="M 2 146 C 42 146, 46 52, 82 52"
                 stroke="#E05263"
+                markerEnd={compileStage >= 3 ? `url(#s2g-arrow-open-${uid})` : undefined}
                 className={`s2g-wire ${compileStage >= 3 ? "is-drawn" : ""} ${isOpenActive ? "is-active" : ""} ${isDimming && !isOpenActive ? "is-muted" : ""}`.trim()}
                 onMouseEnter={() => setHoveredId("choice-open")}
                 onMouseLeave={() => setHoveredId(null)}
                 onClick={() => handleSelect("choice-open")}
               />
               <path
-                d="M 2 182 C 42 182, 46 164, 86 164"
+                d="M 2 182 C 42 182, 46 164, 82 164"
                 stroke="#7EA6F6"
+                markerEnd={compileStage >= 4 ? `url(#s2g-arrow-run-${uid})` : undefined}
                 className={`s2g-wire ${compileStage >= 4 ? "is-drawn" : ""} ${isRunActive ? "is-active" : ""} ${isDimming && !isRunActive ? "is-muted" : ""}`.trim()}
                 onMouseEnter={() => setHoveredId("choice-run")}
                 onMouseLeave={() => setHoveredId(null)}

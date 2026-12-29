@@ -95,12 +95,12 @@ export default function AccountMenu({
         const ok = await onSaveBeforeLogout();
         if (ok === false) {
           setBusyAction(null);
-          setMenuError("Save failed — please retry before signing out.");
+          setMenuError("Save failed. Please retry before signing out.");
           return;
         }
       } catch (err) {
         setBusyAction(null);
-        setMenuError(err?.message || "Save failed — please retry.");
+        setMenuError(err?.message || "Save failed. Please retry.");
         return;
       }
     }

@@ -67,7 +67,7 @@ const PLAYBACK_SEQUENCES = {
       speaker: "SFX",
       speakerColor: "var(--kind-action)",
       mood: "Unlock the Cellar · Line 1",
-      line: "Deadbolt clicks back — cold air rushes up the stairs",
+      line: "Deadbolt clicks back. Cold air rushes up the stairs.",
       durationMs: 1350,
     },
     {
@@ -552,15 +552,6 @@ export default function BackstageStage({ variant = "hero" }) {
       className={`${shellClass} ${isOffscreen ? "is-offscreen" : ""}`.trim()}
       aria-label="Interactive Basement Stairs branching scene graph"
     >
-      {isHero && (
-        <div className="rpg-frame-corners" aria-hidden="true">
-          <span className="rpg-corner rpg-corner--tl" />
-          <span className="rpg-corner rpg-corner--tr" />
-          <span className="rpg-corner rpg-corner--bl" />
-          <span className="rpg-corner rpg-corner--br" />
-        </div>
-      )}
-
       <div className={barClass}>
         <div className="stage-toolbar tabular">
           <span>
@@ -897,7 +888,7 @@ export default function BackstageStage({ variant = "hero" }) {
                 className={`beat-sfx stage-beat-row ${isBranchPlaying && isRouteA && activePlayBeat?.beatIndex === 0 ? "is-playing-beat" : ""}`.trim()}
               >
                 <span className="beat-sfx-label">SFX</span>
-                <span>Deadbolt clicks back — cold air rushes up the stairs</span>
+                <span>Deadbolt clicks back. Cold air rushes up the stairs.</span>
               </div>
               <div
                 className={`beat-item beat-thought stage-beat-row ${isBranchPlaying && isRouteA && activePlayBeat?.beatIndex === 1 ? "is-playing-beat" : ""}`.trim()}
@@ -997,10 +988,6 @@ export default function BackstageStage({ variant = "hero" }) {
 
       {/* Anchored In-Game RPG Dialogue Preview Bar */}
       <div className={`hp-rpg-bar ${!isHero ? "hp-rpg-bar--compact" : ""}`.trim()} aria-live="polite">
-        <span className="rpg-pin rpg-pin--tl" aria-hidden="true" />
-        <span className="rpg-pin rpg-pin--tr" aria-hidden="true" />
-        <span className="rpg-pin rpg-pin--bl" aria-hidden="true" />
-        <span className="rpg-pin rpg-pin--br" aria-hidden="true" />
         <div className="hp-rpg-copy">
           <div className="hp-rpg-meta">
             {playBeat ? (

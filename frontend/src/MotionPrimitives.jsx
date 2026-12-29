@@ -337,15 +337,17 @@ export function HoldToConfirmButton({
   ariaLabel,
   disabled = false,
 }) {
-  const [phase, setPhase] = useState("idle"); // "idle" | "holding" | "shattering"
+  const [phase, setPhase] = useState("idle"); // "idle" | "holding" | "shattering" | "returning"
   const btnRef = useRef(null);
   const holdTimerRef = useRef(null);
   const confirmTimerRef = useRef(null);
   const resetTimerRef = useRef(null);
+  const idleTimerRef = useRef(null);
   const activeRef = useRef(false);
 
   const isHolding = phase === "holding";
   const isShattering = phase === "shattering";
+  const isReturning = phase === "returning";
 
   const cancelHold = useCallback(() => {
     if (!activeRef.current) return;
@@ -356,20 +358,24 @@ export function HoldToConfirmButton({
   }, []);
 
   const startHold = useCallback(() => {
-    if (disabled || activeRef.current || isShattering) return;
+    if (disabled || activeRef.current || isShattering || isReturning) return;
     activeRef.current = true;
     setPhase("holding");
     clearTimeout(holdTimerRef.current);
     clearTimeout(confirmTimerRef.current);
     clearTimeout(resetTimerRef.current);
+    clearTimeout(idleTimerRef.current);
 
     holdTimerRef.current = setTimeout(() => {
       activeRef.current = false;
       holdTimerRef.current = null;
 
       if (prefersReducedMotion()) {
-        setPhase("idle");
+        setPhase("returning");
         onConfirm?.();
+        idleTimerRef.current = setTimeout(() => {
+          setPhase("idle");
+        }, 40);
         return;
       }
 
@@ -381,12 +387,15 @@ export function HoldToConfirmButton({
         onConfirm?.();
       }, 80);
 
-      // Reset cleanly if the button stays mounted (e.g., interactive demo card)
+      // Snap fill bar instantaneously back to 0% off-screen (no reverse drain) then fade button cleanly in
       resetTimerRef.current = setTimeout(() => {
-        setPhase("idle");
+        setPhase("returning");
+        idleTimerRef.current = setTimeout(() => {
+          setPhase("idle");
+        }, 220);
       }, 440);
     }, duration);
-  }, [disabled, duration, isShattering, onConfirm]);
+  }, [disabled, duration, isShattering, isReturning, onConfirm]);
 
   useEffect(() => {
     if (!isHolding) return;
@@ -404,6 +413,7 @@ export function HoldToConfirmButton({
       clearTimeout(holdTimerRef.current);
       clearTimeout(confirmTimerRef.current);
       clearTimeout(resetTimerRef.current);
+      clearTimeout(idleTimerRef.current);
     };
   }, []);
 
@@ -431,10 +441,10 @@ export function HoldToConfirmButton({
       ref={btnRef}
       type="button"
       disabled={disabled}
-      aria-disabled={disabled || isShattering || undefined}
+      aria-disabled={disabled || isShattering || isReturning || undefined}
       title={title}
       aria-label={ariaLabel || (typeof children === "string" ? `${children} (hold to confirm)` : "Hold to delete")}
-      className={`t-hold-btn btn-danger ${isHolding ? "is-holding" : ""} ${isShattering ? "is-shattering" : ""} ${className}`.trim()}
+      className={`t-hold-btn btn-danger ${isHolding ? "is-holding" : ""} ${isShattering ? "is-shattering" : ""} ${isReturning ? "is-returning" : ""} ${className}`.trim()}
       style={{ "--hold-dur": `${duration}ms` }}
       onPointerDown={handlePointerDown}
       onPointerUp={cancelHold}

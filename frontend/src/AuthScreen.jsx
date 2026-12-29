@@ -717,7 +717,7 @@ export default function AuthScreen({
                       <div className="auth-lockout-row">
                         <IconLock size={15} />
                         <span className="tabular">
-                          Account temporarily locked — try again in {formatCountdown(lockoutSeconds)}
+                          Account temporarily locked. Try again in {formatCountdown(lockoutSeconds)}.
                         </span>
                       </div>
                       <button
@@ -1031,7 +1031,7 @@ export default function AuthScreen({
                   </div>
                   <h1 className="auth-heading">Password updated</h1>
                   <p className="auth-subhead" style={{ marginBottom: "20px" }}>
-                    Password updated — all other sessions signed out. Returning you to Sign in...
+                    Password updated. All other sessions signed out. Returning you to Sign in...
                   </p>
                   <button
                     type="button"

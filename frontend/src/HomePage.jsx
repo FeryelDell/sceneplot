@@ -98,6 +98,29 @@ const SHOWCASE_TABS = [
   },
 ];
 
+const RECENT_RELEASES = [
+  {
+    version: "v1.4",
+    title: "Mobile Companion",
+    desc: "Vertical beat-sheet draft mode synced live to the 2D desktop graph.",
+  },
+  {
+    version: "v1.3",
+    title: "Script Compiler",
+    desc: "Client-side Word (.docx) and Google Docs parser with automatic branching layout.",
+  },
+  {
+    version: "v1.2",
+    title: "Studio Security",
+    desc: "Session revocation across devices, 6-digit email reset codes, and live SVG story previews.",
+  },
+  {
+    version: "v1.1",
+    title: "Five Workspaces",
+    desc: "Switchable obsidian palettes with circular GPU transitions and non-destructive media framing.",
+  },
+];
+
 const WORKFLOW_STEPS = [
   {
     num: "01",
@@ -1444,7 +1467,7 @@ function ControlsLabSection() {
           <div className="hp-control-copy">
             <span className="hp-control-label">Delete guard</span>
             <span className="hp-control-meta">
-              {discarded ? "Branch deleted. Resetting demo." : "Hold 750ms or release early"}
+              {discarded ? "Branch deleted. Ready to test again." : "Hold 750ms or release early"}
             </span>
           </div>
           <HoldToConfirmButton
@@ -1453,7 +1476,7 @@ function ControlsLabSection() {
             holdingLabel="Hold to delete..."
             title="Press and hold for 750ms to confirm"
           >
-            {discarded ? "Deleted" : "Delete branch"}
+            Delete branch
           </HoldToConfirmButton>
         </div>
       </article>
@@ -1838,7 +1861,7 @@ export default function HomePage({
         {/* BAND B: ANIMATED RAW SCRIPT -> LIVE NODES SHOWCASE */}
         <section id="compile" className="hp-band hp-section reveal-on-scroll">
           <div className="hp-section-head">
-            <span className="hp-kicker tabular">01 · Script to graph</span>
+            <span className="hp-kicker tabular">01 / SCRIPT COMPILER</span>
             <SlicedHeading text="From plain script to playable graph." className="hp-section-title" />
             <p className="hp-section-sub">
               Write in a normal document or paste from Google Docs. Every scene, speaker, and choice
@@ -1854,7 +1877,7 @@ export default function HomePage({
         {/* BAND C: ASYMMETRIC BENTO GRID ("What it does") */}
         <section id="features" className="hp-band hp-section reveal-on-scroll">
           <div className="hp-section-head">
-            <span className="hp-kicker tabular">02 · Overview</span>
+            <span className="hp-kicker tabular">02 / CAPABILITIES</span>
             <SlicedHeading text="What it does" className="hp-section-title" />
             <p className="hp-section-sub">
               Core tools for writing scenes, linking branches, and keeping scripts organized across
@@ -1868,7 +1891,7 @@ export default function HomePage({
         {/* BAND D: INTERACTIVE TABBED SHOWCASE ("How the editor works") */}
         <section id="editor" className="hp-band hp-section reveal-on-scroll">
           <div className="hp-section-head">
-            <span className="hp-kicker tabular">03 · Workspace</span>
+            <span className="hp-kicker tabular">03 / WORKSPACE</span>
             <SlicedHeading text="How the editor works" className="hp-section-title" />
             <p className="hp-section-sub">
               Select a view to inspect how Sceneplot handles branching, imports, phone drafting, and
@@ -1885,7 +1908,7 @@ export default function HomePage({
         <section id="themes" className="hp-band hp-section reveal-on-scroll">
           <div className="hp-section-head hp-section-head-split">
             <div>
-              <span className="hp-kicker tabular">04 · Appearance</span>
+              <span className="hp-kicker tabular">04 / THEMES</span>
               <SlicedHeading text="Five workspace themes" className="hp-section-title" />
               <p className="hp-section-sub">
                 Switch the palette anytime. Every card, wire, and panel updates with it.
@@ -1906,7 +1929,7 @@ export default function HomePage({
         <section id="workflow" className="hp-band hp-workflow-band reveal-on-scroll">
           <div className="hp-workflow-inner">
             <div className="hp-workflow-top">
-              <span className="hp-kicker tabular">05 · Workflow</span>
+              <span className="hp-kicker tabular">05 / WORKFLOW</span>
               <SlicedHeading text="From draft to linked graph." className="hp-workflow-heading" />
             </div>
 
@@ -1934,7 +1957,7 @@ export default function HomePage({
         {/* BAND G: EDITOR CONTROLS ("Editor controls") */}
         <section id="controls" className="hp-band hp-section reveal-on-scroll">
           <div className="hp-section-head">
-            <span className="hp-kicker tabular">06 · Controls</span>
+            <span className="hp-kicker tabular">06 / CONTROLS</span>
             <SlicedHeading text="Editor controls" className="hp-section-title" />
             <p className="hp-section-sub">
               Test the actual controls used inside the workspace.
@@ -1942,6 +1965,32 @@ export default function HomePage({
           </div>
 
           <ControlsLabSection />
+        </section>
+
+        {/* BAND H: COMPACT BUILD LOG ("Recent releases", borderless hairline table) */}
+        <section id="releases" className="hp-band hp-section reveal-on-scroll">
+          <div className="hp-section-head">
+            <span className="hp-kicker tabular">07 / BUILD LOG</span>
+            <SlicedHeading text="Recent releases" className="hp-section-title" />
+            <p className="hp-section-sub">
+              Shipped workspace updates across the graph editor, mobile companion, and account
+              layer.
+            </p>
+          </div>
+
+          <ol className="hp-releases-list">
+            {RECENT_RELEASES.map((item, idx) => (
+              <li
+                key={item.version}
+                className="hp-release-row hp-reveal-slot"
+                style={{ transitionDelay: `${idx * 55}ms` }}
+              >
+                <span className="hp-release-ver tabular">{item.version}</span>
+                <span className="hp-release-name">{item.title}</span>
+                <span className="hp-release-desc">{item.desc}</span>
+              </li>
+            ))}
+          </ol>
         </section>
 
         {/* BAND H: BORDERLESS FINAL CTA BAND */}
