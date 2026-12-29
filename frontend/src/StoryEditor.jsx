@@ -25,6 +25,7 @@ import AccountMenu from "./AccountMenu";
 import CanvasDock from "./CanvasDock";
 import CastModal from "./CastModal";
 import ScriptImportModal from "./ScriptImportModal";
+import MobileStoryDraft from "./MobileStoryDraft";
 import { normalizeSpeakerKey } from "./scriptImporter";
 import { compressImageToDataUrl } from "./imageUtils";
 import {
@@ -685,6 +686,12 @@ function StoryEditor({
   const [autosave, setAutosave] = useState(readInitialAutosave);
   const [snapToGrid, setSnapToGrid] = useState(false);
   const [showMinimap, setShowMinimap] = useState(true);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(max-width: 767px)").matches
+      : false
+  );
+  const [mobileViewMode, setMobileViewMode] = useState("draft"); // "draft" | "canvas"
   const [searchOpen, setSearchOpen] = useState(false);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [undoKick, setUndoKick] = useState(0);
@@ -771,6 +778,34 @@ function StoryEditor({
     }
     wasLoadingRef.current = isLoading;
   }, [isLoading, isGuest, project, rfInstance, setNodes, setEdges]);
+
+  // Responsive Mobile Draft Mode listener (< 768px defaults to vertical Draft Mode)
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    function handleMediaChange(e) {
+      setIsMobileViewport(e.matches);
+      if (e.matches) {
+        setMobileViewMode("draft");
+      } else {
+        setTimeout(() => {
+          rfInstance?.fitView({ padding: 0.2, duration: 240 });
+        }, 80);
+      }
+    }
+    mq.addEventListener("change", handleMediaChange);
+    return () => mq.removeEventListener("change", handleMediaChange);
+  }, [rfInstance]);
+
+  // Fit 2D canvas whenever switching from Mobile Draft Mode to 2D Map
+  useEffect(() => {
+    if (isMobileViewport && mobileViewMode === "canvas" && rfInstance) {
+      const timer = setTimeout(() => {
+        rfInstance.fitView({ padding: 0.18, duration: 220 });
+      }, 60);
+      return () => clearTimeout(timer);
+    }
+  }, [isMobileViewport, mobileViewMode, rfInstance]);
 
   // Smooth initial obsidian skeleton -> canvas handoff
   useEffect(() => {
@@ -2319,16 +2354,242 @@ function StoryEditor({
     );
   }
 
+  function handleDeleteNodeById(targetId) {
+    if (!targetId) return;
+    pushHistory();
+    const targetNode = nodes.find((n) => n.id === targetId);
+    const removedSet = new Set([targetId]);
+    setNodes((prev) => prev.filter((n) => n.id !== targetId));
+    setEdges((prev) => healEdgesForRemovedReroutes(removedSet, nodes, prev));
+    setSelectedNodeId((prev) => (prev === targetId ? null : prev));
+    setSelectedNodeIds((prev) => prev.filter((id) => id !== targetId));
+    setStudioNodeId((prev) => (prev === targetId ? null : prev));
+    markDirty(targetNode?.type === "reroute" ? "Wire healed" : "Scene deleted");
+  }
+
+  function handleSelectNodeFromDraft(nodeId) {
+    setSelectedNodeId(nodeId);
+    setSelectedNodeIds(nodeId ? [nodeId] : []);
+    setSelectedEdgeId(null);
+    setNodes((prev) =>
+      prev.some((n) => (n.id === nodeId ? !n.selected : Boolean(n.selected)))
+        ? prev.map((n) => {
+            const shouldSelect = n.id === nodeId;
+            return Boolean(n.selected) === shouldSelect ? n : { ...n, selected: shouldSelect };
+          })
+        : prev
+    );
+  }
+
+  // Mobile Draft Mode: "+ Quick Beat" with clean horizontal PC coordinates (parent.x + 380, collision-free y)
+  function handleMobileQuickAddBeat(afterNodeId = null) {
+    pushHistory();
+    const id = `node-${Date.now()}`;
+    const sceneOnlyNodes = nodes.filter((n) => n.type !== "sceneGroup" && n.type !== "reroute");
+    const parentNode = afterNodeId ? sceneOnlyNodes.find((n) => n.id === afterNodeId) || null : null;
+
+    let targetX = 80;
+    let targetY = 80;
+    let sourceHandle;
+
+    if (parentNode) {
+      const outgoingEdges = edges.filter((e) => e.source === parentNode.id);
+      const siblingNodes = outgoingEdges
+        .map((e) => sceneOnlyNodes.find((n) => n.id === e.target))
+        .filter(Boolean);
+
+      targetX = Math.round((parentNode.position?.x || 0) + 380);
+      const preferredY =
+        siblingNodes.length > 0
+          ? Math.max(...siblingNodes.map((n) => n.position?.y || 0)) + 340
+          : parentNode.position?.y || 80;
+      targetY = findNonOverlappingY(targetX, preferredY, sceneOnlyNodes, 340);
+
+      const choices = parentNode.data?.choices || [];
+      if (choices.length > 0) {
+        const usedHandles = new Set(outgoingEdges.map((e) => e.sourceHandle).filter(Boolean));
+        const freeChoice = choices.find((c) => !usedHandles.has(c.id));
+        if (freeChoice) {
+          sourceHandle = freeChoice.id;
+        }
+      }
+    }
+
+    const newNode = createTemplateSceneNode(id, targetX, targetY, sceneOnlyNodes.length + 1, "blank");
+
+    setNodes((prev) => [
+      ...prev.map((n) => {
+        const shouldUncollapse = parentNode && n.id === parentNode.id && Boolean(n.data?.collapsed);
+        if (!n.selected && !shouldUncollapse) return n;
+        return {
+          ...n,
+          selected: false,
+          ...(shouldUncollapse ? { data: { ...n.data, collapsed: false } } : {}),
+        };
+      }),
+      newNode,
+    ]);
+
+    if (parentNode) {
+      const newEdge = {
+        id: `edge-${parentNode.id}-${id}`,
+        source: parentNode.id,
+        ...(sourceHandle ? { sourceHandle } : {}),
+        target: id,
+        animated: true,
+      };
+      setEdges((prev) => [...prev, newEdge]);
+    }
+
+    setSelectedNodeId(id);
+    setSelectedNodeIds([id]);
+    setSelectedEdgeId(null);
+    markDirty("Beat added");
+    return id;
+  }
+
+  // Mobile Draft Mode: "+ Branch Choice" — adds a choice on parent card + spawns wired horizontal PC beat
+  function handleMobileAddBranchChoice(parentNodeId) {
+    const sceneOnlyNodes = nodes.filter((n) => n.type !== "sceneGroup" && n.type !== "reroute");
+    const parentNode = sceneOnlyNodes.find((n) => n.id === parentNodeId);
+    if (!parentNode) return null;
+
+    pushHistory();
+    const stamp = Date.now();
+    const choiceId = `choice-${stamp}`;
+    const newNodeId = `node-${stamp}-b`;
+    const outgoingEdges = edges.filter((e) => e.source === parentNodeId);
+    const siblingNodes = outgoingEdges
+      .map((e) => sceneOnlyNodes.find((n) => n.id === e.target))
+      .filter(Boolean);
+
+    const targetX = Math.round((parentNode.position?.x || 0) + 380);
+    const preferredY =
+      siblingNodes.length > 0
+        ? Math.max(...siblingNodes.map((n) => n.position?.y || 0)) + 340
+        : parentNode.position?.y || 80;
+    const targetY = findNonOverlappingY(targetX, preferredY, sceneOnlyNodes, 340);
+
+    const existingChoicesCount = (parentNode.data?.choices || []).length;
+    const newChoice = {
+      id: choiceId,
+      text: `Choice ${existingChoicesCount + 1}`,
+    };
+
+    const newNode = createTemplateSceneNode(
+      newNodeId,
+      targetX,
+      targetY,
+      sceneOnlyNodes.length + 1,
+      "blank"
+    );
+
+    const newEdge = {
+      id: `edge-${parentNodeId}-${choiceId}-${newNodeId}`,
+      source: parentNodeId,
+      sourceHandle: choiceId,
+      target: newNodeId,
+      animated: true,
+    };
+
+    setNodes((prev) => [
+      ...prev.map((n) => {
+        if (n.id === parentNodeId) {
+          return {
+            ...n,
+            selected: false,
+            data: {
+              ...n.data,
+              collapsed: false,
+              choices: [...(n.data?.choices || []), newChoice],
+            },
+          };
+        }
+        return n.selected ? { ...n, selected: false } : n;
+      }),
+      newNode,
+    ]);
+    setEdges((prev) => [...prev, newEdge]);
+    setSelectedNodeId(newNodeId);
+    setSelectedNodeIds([newNodeId]);
+    setSelectedEdgeId(null);
+    markDirty("Branch choice added");
+    return newNodeId;
+  }
+
+  function handleMobileSpawnSceneForChoice(parentNodeId, choiceId) {
+    const sceneOnlyNodes = nodes.filter((n) => n.type !== "sceneGroup" && n.type !== "reroute");
+    const parentNode = sceneOnlyNodes.find((n) => n.id === parentNodeId);
+    if (!parentNode) return null;
+
+    pushHistory();
+    const newNodeId = `node-${Date.now()}`;
+    const outgoingEdges = edges.filter((e) => e.source === parentNodeId);
+    const siblingNodes = outgoingEdges
+      .map((e) => sceneOnlyNodes.find((n) => n.id === e.target))
+      .filter(Boolean);
+
+    const targetX = Math.round((parentNode.position?.x || 0) + 380);
+    const preferredY =
+      siblingNodes.length > 0
+        ? Math.max(...siblingNodes.map((n) => n.position?.y || 0)) + 340
+        : parentNode.position?.y || 80;
+    const targetY = findNonOverlappingY(targetX, preferredY, sceneOnlyNodes, 340);
+
+    const newNode = createTemplateSceneNode(
+      newNodeId,
+      targetX,
+      targetY,
+      sceneOnlyNodes.length + 1,
+      "blank"
+    );
+    const newEdge = {
+      id: `edge-${parentNodeId}-${choiceId}-${newNodeId}`,
+      source: parentNodeId,
+      sourceHandle: choiceId,
+      target: newNodeId,
+      animated: true,
+    };
+
+    setNodes((prev) => [
+      ...prev.map((n) => (n.selected ? { ...n, selected: false } : n)),
+      newNode,
+    ]);
+    setEdges((prev) => [
+      ...prev.filter((e) => !(e.source === parentNodeId && e.sourceHandle === choiceId)),
+      newEdge,
+    ]);
+    setSelectedNodeId(newNodeId);
+    setSelectedNodeIds([newNodeId]);
+    setSelectedEdgeId(null);
+    markDirty("Linked scene created");
+    return newNodeId;
+  }
+
+  function handleMobileLinkChoiceToTarget(sourceNodeId, choiceId, targetNodeId) {
+    pushHistory();
+    setEdges((prev) => {
+      const withoutOld = prev.filter(
+        (e) => !(e.source === sourceNodeId && e.sourceHandle === choiceId)
+      );
+      if (!targetNodeId) return withoutOld;
+      return [
+        ...withoutOld,
+        {
+          id: `edge-${sourceNodeId}-${choiceId}-${targetNodeId}-${Date.now()}`,
+          source: sourceNodeId,
+          sourceHandle: choiceId,
+          target: targetNodeId,
+          animated: true,
+        },
+      ];
+    });
+    markDirty(targetNodeId ? "Choice linked" : "Choice unlinked");
+  }
+
   function handleDeleteNode() {
     if (!selectedNodeId) return;
-    pushHistory();
-    const targetNode = nodes.find((n) => n.id === selectedNodeId);
-    const removedSet = new Set([selectedNodeId]);
-    setNodes((prev) => prev.filter((n) => n.id !== selectedNodeId));
-    setEdges((prev) => healEdgesForRemovedReroutes(removedSet, nodes, prev));
-    setSelectedNodeId(null);
-    setSelectedNodeIds([]);
-    markDirty(targetNode?.type === "reroute" ? "Wire healed" : "Scene deleted");
+    handleDeleteNodeById(selectedNodeId);
   }
 
   function handleDeleteSelectedNodes() {
@@ -3117,149 +3378,265 @@ function StoryEditor({
     onBack?.();
   }
 
+  const showMobileDraft = isMobileViewport && mobileViewMode === "draft";
+
   return (
-    <div className="editor-shell">
-      {/* Clean 3-Zone Top Bar (52px height, zero clutter) */}
-      <header className="editor-header">
-        <div className="editor-header-left">
-          {onGoHome && (
+    <div className={`editor-shell ${isMobileViewport ? "is-mobile-editor" : ""}`.trim()}>
+      {/* Clean Top Bar: Compact single-row mobile header (<768px) or 3-zone desktop header */}
+      {isMobileViewport ? (
+        <header className="editor-header editor-header--mobile">
+          <div className="editor-mobile-header-left">
             <button
               type="button"
-              onClick={handleGoHomeClick}
-              className="editor-brand-home-btn brand-lockup--interactive"
-              title="Back to home"
-              aria-label="Back to home"
+              onClick={handleBackClick}
+              className="btn-ghost btn-sm editor-mobile-back-btn t-press"
+              aria-label={isGuest ? "Back to home" : "Back to stories"}
             >
-              <BrandMark size={26} />
+              <IconArrowLeft size={15} />
+              <span className="editor-mobile-back-label">{isGuest ? "Home" : "Stories"}</span>
             </button>
-          )}
 
-          <button type="button" onClick={handleBackClick} className="btn-ghost btn-sm t-press">
-            <IconArrowLeft size={15} />
-            <span>{isGuest ? "Home" : "Stories"}</span>
-          </button>
+            <input
+              type="text"
+              value={storyTitle}
+              onChange={(e) => {
+                setStoryTitle(e.target.value);
+                markDirty("");
+              }}
+              aria-label="Story title"
+              placeholder="Untitled story"
+              className="editor-mobile-title-input"
+            />
 
-          <span className="editor-header-divider" aria-hidden="true" />
-
-          <div className="editor-title-group">
-            <div className="editor-title-sizer">
-              <span className="editor-title-mirror" aria-hidden="true">
-                {storyTitle || "Untitled story"}
-              </span>
-              <input
-                type="text"
-                value={storyTitle}
-                onChange={(e) => {
-                  setStoryTitle(e.target.value);
-                  markDirty("");
-                }}
-                aria-label="Story title"
-                placeholder="Untitled story"
-                className="editor-title-input"
-              />
-            </div>
-
-            <span
-              className={`editor-sync-badge ${syncModeClass}`}
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={savePhase === "saving"}
+              className={`editor-mobile-save-dot-btn ${syncModeClass} t-press`.trim()}
               title={
-                isGuest
-                  ? "Guest sandbox — edits stay in this browser session"
+                saveStatus ||
+                (isGuest
+                  ? "Save locally"
                   : isDirty
-                    ? "Unsaved changes"
-                    : "Synced with your Sceneplot cloud account"
+                    ? "Unsaved changes — tap to save"
+                    : "Saved to cloud")
               }
+              aria-label={isDirty ? "Unsaved changes, tap to save" : `Save status: ${syncModeLabel}`}
             >
               <span className="editor-mode-dot" aria-hidden="true" />
-              <span>{syncModeLabel}</span>
-            </span>
-          </div>
-        </div>
-
-        <div className="editor-header-center" aria-live="polite">
-          {saveStatus && (
-            <span className="editor-save-status">
-              <TextSwap text={saveStatus} />
-            </span>
-          )}
-        </div>
-
-        <div className="editor-header-right">
-          <div className="editor-btn-group">
-            <button
-              type="button"
-              onClick={handleUndo}
-              disabled={history.past.length === 0}
-              className="btn-ghost btn-icon t-press t-press--icon"
-              title="Undo (Ctrl+Z)"
-              aria-label="Undo"
-            >
-              <span
-                key={undoKick}
-                className={`tool-rail-icon ${undoKick > 0 ? "is-kick-undo" : ""}`.trim()}
-                aria-hidden="true"
-              >
-                <IconUndo size={15} />
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={handleRedo}
-              disabled={history.future.length === 0}
-              className="btn-ghost btn-icon t-press t-press--icon"
-              title="Redo (Ctrl+Y)"
-              aria-label="Redo"
-            >
-              <span
-                key={redoKick}
-                className={`tool-rail-icon ${redoKick > 0 ? "is-kick-redo" : ""}`.trim()}
-                aria-hidden="true"
-              >
-                <IconRedo size={15} />
-              </span>
             </button>
           </div>
 
-          <AutosavePill
-            checked={autosave}
-            onChange={handleToggleAutosave}
-            title={
-              isGuest
-                ? `Autosave ${autosave ? "ON" : "OFF"} (applies automatically when signed in)`
-                : autosave
-                  ? "Autosave ON — saves automatically after edits pause"
-                  : "Autosave OFF — save manually or with Ctrl+S"
-            }
-          />
+          <div className="editor-mobile-header-right">
+            <div className="mobile-mode-toggle" role="tablist" aria-label="Editor view mode">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileViewMode === "draft"}
+                onClick={() => setMobileViewMode("draft")}
+                className={`mobile-mode-btn ${mobileViewMode === "draft" ? "is-active" : ""}`.trim()}
+              >
+                Draft
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileViewMode === "canvas"}
+                onClick={() => setMobileViewMode("canvas")}
+                className={`mobile-mode-btn ${mobileViewMode === "canvas" ? "is-active" : ""}`.trim()}
+              >
+                2D Map
+              </button>
+            </div>
 
-          <MorphSaveButton
-            status={savePhase}
-            onClick={handleSave}
-            idleLabel="Save story"
-            savedLabel="Saved"
-            title="Save story (Ctrl+S)"
-          />
+            <AccountMenu
+              user={user}
+              isGuest={isGuest}
+              variant="editor"
+              hasUnsavedChanges={!isGuest && isDirty}
+              autosave={autosave}
+              onSaveBeforeLogout={handleSave}
+              onLogout={onLogout}
+              onLogoutAll={onLogoutAll}
+            />
+          </div>
+        </header>
+      ) : (
+        <header className="editor-header">
+          <div className="editor-header-left">
+            {onGoHome && (
+              <button
+                type="button"
+                onClick={handleGoHomeClick}
+                className="editor-brand-home-btn brand-lockup--interactive"
+                title="Back to home"
+                aria-label="Back to home"
+              >
+                <BrandMark size={26} />
+              </button>
+            )}
 
-          <ThemePicker />
+            <button type="button" onClick={handleBackClick} className="btn-ghost btn-sm t-press">
+              <IconArrowLeft size={15} />
+              <span>{isGuest ? "Home" : "Stories"}</span>
+            </button>
 
-          <AccountMenu
-            user={user}
-            isGuest={isGuest}
-            variant="editor"
-            hasUnsavedChanges={!isGuest && isDirty}
-            autosave={autosave}
-            onSaveBeforeLogout={handleSave}
-            onLogout={onLogout}
-            onLogoutAll={onLogoutAll}
-          />
-        </div>
-      </header>
+            <span className="editor-header-divider" aria-hidden="true" />
 
-      {/* Workspace: Left Vertical Tool Rail + Canvas + Collapsible Right Inspector */}
+            <div className="editor-title-group">
+              <div className="editor-title-sizer">
+                <span className="editor-title-mirror" aria-hidden="true">
+                  {storyTitle || "Untitled story"}
+                </span>
+                <input
+                  type="text"
+                  value={storyTitle}
+                  onChange={(e) => {
+                    setStoryTitle(e.target.value);
+                    markDirty("");
+                  }}
+                  aria-label="Story title"
+                  placeholder="Untitled story"
+                  className="editor-title-input"
+                />
+              </div>
+
+              <span
+                className={`editor-sync-badge ${syncModeClass}`}
+                title={
+                  isGuest
+                    ? "Guest sandbox — edits stay in this browser session"
+                    : isDirty
+                      ? "Unsaved changes"
+                      : "Synced with your Sceneplot cloud account"
+                }
+              >
+                <span className="editor-mode-dot" aria-hidden="true" />
+                <span>{syncModeLabel}</span>
+              </span>
+            </div>
+          </div>
+
+          <div className="editor-header-center" aria-live="polite">
+            {saveStatus && (
+              <span className="editor-save-status">
+                <TextSwap text={saveStatus} />
+              </span>
+            )}
+          </div>
+
+          <div className="editor-header-right">
+            <div className="editor-btn-group">
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={history.past.length === 0}
+                className="btn-ghost btn-icon t-press t-press--icon"
+                title="Undo (Ctrl+Z)"
+                aria-label="Undo"
+              >
+                <span
+                  key={undoKick}
+                  className={`tool-rail-icon ${undoKick > 0 ? "is-kick-undo" : ""}`.trim()}
+                  aria-hidden="true"
+                >
+                  <IconUndo size={15} />
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={handleRedo}
+                disabled={history.future.length === 0}
+                className="btn-ghost btn-icon t-press t-press--icon"
+                title="Redo (Ctrl+Y)"
+                aria-label="Redo"
+              >
+                <span
+                  key={redoKick}
+                  className={`tool-rail-icon ${redoKick > 0 ? "is-kick-redo" : ""}`.trim()}
+                  aria-hidden="true"
+                >
+                  <IconRedo size={15} />
+                </span>
+              </button>
+            </div>
+
+            <AutosavePill
+              checked={autosave}
+              onChange={handleToggleAutosave}
+              title={
+                isGuest
+                  ? `Autosave ${autosave ? "ON" : "OFF"} (applies automatically when signed in)`
+                  : autosave
+                    ? "Autosave ON — saves automatically after edits pause"
+                    : "Autosave OFF — save manually or with Ctrl+S"
+              }
+            />
+
+            <MorphSaveButton
+              status={savePhase}
+              onClick={handleSave}
+              idleLabel="Save story"
+              savedLabel="Saved"
+              title="Save story (Ctrl+S)"
+            />
+
+            <ThemePicker />
+
+            <AccountMenu
+              user={user}
+              isGuest={isGuest}
+              variant="editor"
+              hasUnsavedChanges={!isGuest && isDirty}
+              autosave={autosave}
+              onSaveBeforeLogout={handleSave}
+              onLogout={onLogout}
+              onLogoutAll={onLogoutAll}
+            />
+          </div>
+        </header>
+      )}
+
+      {/* Workspace: Mobile Draft Mode (<768px default) OR Desktop Left Rail + React Flow + Inspector */}
       <ShimmerHandoff
         loading={isEditorLoading}
         skeleton={<EditorWorkspaceSkeleton />}
         className="t-shimmer-handoff--editor"
       >
+        {showMobileDraft ? (
+          <MobileStoryDraft
+            nodes={nodes}
+            edges={edges}
+            cast={cast}
+            selectedNodeId={selectedNodeId}
+            onSelectNode={handleSelectNodeFromDraft}
+            onUpdateNodeData={updateNodeDataById}
+            onQuickAddBeat={handleMobileQuickAddBeat}
+            onAddBranchChoice={handleMobileAddBranchChoice}
+            onAddChoice={(nodeId) => handleAddChoice(nodeId)}
+            onChoiceTextChange={(nodeId, choiceId, text) =>
+              handleChoiceTextChange(choiceId, text, nodeId)
+            }
+            onChoiceConditionChange={(nodeId, choiceId, cond) =>
+              handleChoiceConditionChange(choiceId, cond, nodeId)
+            }
+            onDeleteChoice={(nodeId, choiceId) => handleDeleteChoice(choiceId, nodeId)}
+            onLinkChoiceToTarget={handleMobileLinkChoiceToTarget}
+            onSpawnSceneForChoice={handleMobileSpawnSceneForChoice}
+            onDeleteNodeById={handleDeleteNodeById}
+            onTidyLayout={handleAutoArrange}
+            onSave={handleSave}
+            savePhase={savePhase}
+            isDirty={isDirty}
+            isGuest={isGuest}
+            onOpenCast={() => setCastOpen(true)}
+            onOpenImport={() => setImportOpen(true)}
+            canUndo={history.past.length > 0}
+            canRedo={history.future.length > 0}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+          />
+        ) : (
         <div className="editor-workspace">
           {/* Dedicated 48px Left Vertical Tool Rail (Unreal / n8n Style) */}
           <nav
@@ -3508,9 +3885,9 @@ function StoryEditor({
                 onReconnectEnd={handleConnectEnd}
                 onSelectionChange={handleSelectionChange}
                 onlyRenderVisibleElements={nodes.length > 120}
-                selectionOnDrag={!isSpacePanning}
+                selectionOnDrag={isMobileViewport ? false : !isSpacePanning}
                 selectionMode="partial"
-                panOnDrag={isSpacePanning ? true : PAN_ON_DRAG_MIDDLE}
+                panOnDrag={isMobileViewport ? true : isSpacePanning ? true : PAN_ON_DRAG_MIDDLE}
                 multiSelectionKeyCode={MULTI_SELECT_KEYS}
                 deleteKeyCode={null}
                 snapToGrid={snapToGrid}
@@ -3570,7 +3947,7 @@ function StoryEditor({
                   edgeCount={edges.length}
                   isSpacePanning={isSpacePanning}
                 />
-                {showMinimap && (
+                {showMinimap && !isMobileViewport && (
                   <MiniMap
                     pannable={true}
                     zoomable={true}
@@ -3584,6 +3961,40 @@ function StoryEditor({
                 )}
               </ReactFlow>
             </EditorCanvasContext.Provider>
+
+            {isMobileViewport && (
+              <div
+                className="mobile-canvas-bar"
+                onPointerDown={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+              >
+                {selectedNode && selectedNode.type !== "reroute" && selectedNode.type !== "sceneGroup" && (
+                  <button
+                    type="button"
+                    onClick={() => setStudioNodeId(selectedNode.id)}
+                    className="btn-primary btn-sm t-press mobile-canvas-bar-btn"
+                  >
+                    <IconExpandStudio size={14} />
+                    <span>Edit scene</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleAutoArrange}
+                  className="btn-secondary btn-sm t-press mobile-canvas-bar-btn"
+                >
+                  <IconLayoutTree size={14} />
+                  <span>Tidy layout</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleFitCanvasView}
+                  className="btn-secondary btn-sm t-press mobile-canvas-bar-btn"
+                >
+                  <span>Fit</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Collapsible Right-Hand Node & Wire Inspector */}
@@ -4364,6 +4775,7 @@ function StoryEditor({
             </aside>
           </div>
         </div>
+        )}
       </ShimmerHandoff>
 
       <ScriptImportModal

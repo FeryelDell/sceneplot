@@ -26,7 +26,9 @@ export default function ThemePicker({ theme: themeProp, onChange: onChangeProp }
   const onChange = onChangeProp || switchTheme;
   const [open, setOpen] = useState(false);
   const [iconKick, setIconKick] = useState(0);
+  const [popoverShiftX, setPopoverShiftX] = useState(0);
   const containerRef = useRef(null);
+  const popoverRef = useRef(null);
   const current = THEMES.find((t) => t.id === theme) || THEMES[0];
   const originalTheme = THEMES.find((t) => t.isOriginal) || THEMES[0];
   const optionalThemes = THEMES.filter((t) => t.id !== originalTheme.id);
@@ -50,6 +52,35 @@ export default function ThemePicker({ theme: themeProp, onChange: onChangeProp }
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  // Keep popover clamped inside narrow mobile viewports (never clip left or right)
+  useEffect(() => {
+    if (!open) return;
+    function updateClamp() {
+      const container = containerRef.current;
+      const el = popoverRef.current;
+      if (!container || !el) return;
+      const triggerRect = container.getBoundingClientRect();
+      const popW = el.offsetWidth;
+      const vw = window.innerWidth;
+      const pad = 12;
+      const naturalLeft = triggerRect.right - popW;
+      const naturalRight = triggerRect.right;
+      let shift = 0;
+      if (naturalLeft < pad) {
+        shift = pad - naturalLeft;
+      } else if (naturalRight > vw - pad) {
+        shift = vw - pad - naturalRight;
+      }
+      setPopoverShiftX(Math.round(shift));
+    }
+    const raf = requestAnimationFrame(updateClamp);
+    window.addEventListener("resize", updateClamp, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", updateClamp);
     };
   }, [open]);
 
@@ -82,7 +113,9 @@ export default function ThemePicker({ theme: themeProp, onChange: onChangeProp }
 
       {mounted && (
         <div
+          ref={popoverRef}
           className={`theme-popover t-dropdown ${stateClass}`.trim()}
+          style={popoverShiftX ? { marginRight: `${-popoverShiftX}px` } : undefined}
           data-origin="top-right"
           role="menu"
           aria-label="Theme"

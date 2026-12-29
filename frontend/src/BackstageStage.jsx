@@ -158,16 +158,19 @@ function computeStageLayout(width, height, variant, measuredHeights) {
   const compact = safeW < (isHero ? 780 : 660);
 
   if (compact) {
-    const pad = 20;
-    const stackGap = 28;
+    const pad = 16;
+    const stackGap = 20;
+    const cardW = Math.min(Math.max(safeW - 24, 240), 344);
+    const centeredX = Math.max(12, Math.round((safeW - cardW) / 2));
     const ySource = pad;
     const yBranchA = ySource + srcH + stackGap;
     const yBranchB = yBranchA + branchAH + stackGap;
     return {
+      compact: true,
       positions: {
-        source: { x: 16, y: ySource },
-        branchA: { x: 16, y: yBranchA },
-        branchB: { x: 16, y: yBranchB },
+        source: { x: centeredX, y: ySource },
+        branchA: { x: centeredX, y: yBranchA },
+        branchB: { x: centeredX, y: yBranchB },
       },
       minHeight: yBranchB + branchBH + pad + 12,
     };
@@ -190,6 +193,7 @@ function computeStageLayout(width, height, variant, measuredHeights) {
   const sourceY = Math.max(padY, Math.round((canvasH - srcH) / 2));
 
   return {
+    compact: false,
     positions: {
       source: { x: startX, y: sourceY },
       branchA: { x: startX + sourceW + gapX, y: topY },
@@ -229,6 +233,7 @@ export default function BackstageStage({ variant = "hero" }) {
 
   const initialLayout = computeStageLayout(isHero ? 1040 : 740, isHero ? 610 : 580, variant);
   const [positions, setPositions] = useState(initialLayout.positions);
+  const [isCompactStage, setIsCompactStage] = useState(Boolean(initialLayout.compact));
   const [canvasMinHeight, setCanvasMinHeight] = useState(initialLayout.minHeight);
   const [anchors, setAnchors] = useState({
     openX: isHero ? 356 : 308,
@@ -296,6 +301,7 @@ export default function BackstageStage({ variant = "hero" }) {
         variant,
         measuredHeights
       );
+      setIsCompactStage(Boolean(next.compact));
       setCanvasMinHeight(next.minHeight);
       if (!hasMovedRef.current) {
         setPositions(next.positions);
@@ -506,7 +512,7 @@ export default function BackstageStage({ variant = "hero" }) {
 
       <div
         ref={canvasRef}
-        className={canvasClass}
+        className={`${canvasClass} ${isCompactStage ? "is-compact-stage" : ""}`.trim()}
         style={{ minHeight: `${canvasMinHeight}px` }}
       >
         <svg className="stage-wires-svg" aria-hidden="true">
