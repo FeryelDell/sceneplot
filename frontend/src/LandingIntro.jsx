@@ -29,15 +29,15 @@ const INTRO_STARS = [
 ];
 
 /**
- * Statement Preloader (~3.3s total):
- * 0.00s–0.45s: Director's Slate fades/scales in centered with amber clapper angled OPEN (-24deg)
- * 0.45s–1.05s: Crisp anticipation (-28deg) -> snappy clapper close (0deg) + tactile impact pop,
- *              luminous golden seam flash + 4 glint sparks, immediately kicking off sliced SCENEPLOT reveal
- * 1.05s–2.35s: Unhurried hold at full clarity while progress hairline completes & soft sheen sweeps wordmark
- * 2.35s–3.30s: Smooth upward curtain lift (cubic-bezier(0.76, 0, 0.24, 1)) + blur-to-sharp hero settle
+ * Choreographed session intro (~1950ms total):
+ * 0ms-260ms: Slate fades/scales in with clapper open (-24deg)
+ * 220ms-620ms: Clapper snaps shut (~430ms) with seam flash, sparks, and wire ignition
+ * 430ms-1100ms: SCENEPLOT sliced letters rise cleanly into place
+ * 960ms-1520ms: Underline completes + soft sheen sweeps across wordmark
+ * 1600ms-1950ms: Pure GPU opacity fade-out (350ms, pointer-events: none, zero blur)
  */
 export default function LandingIntro({ active, runId = 0, onSettleStart, onComplete }) {
-  const [phase, setPhase] = useState("enter"); // "enter" | "hold" | "lifting"
+  const [phase, setPhase] = useState("enter"); // "enter" | "hold" | "fading"
   const progressBarRef = useRef(null);
   const settledRef = useRef(false);
   const completedRef = useRef(false);
@@ -58,6 +58,8 @@ export default function LandingIntro({ active, runId = 0, onSettleStart, onCompl
 
     settledRef.current = false;
     completedRef.current = false;
+    // Mark seen immediately so reloading mid-splash lands straight on the interactive hero
+    markIntroSeen();
 
     if (prefersReducedMotion()) {
       const immediateTimer = setTimeout(() => {
@@ -66,14 +68,13 @@ export default function LandingIntro({ active, runId = 0, onSettleStart, onCompl
       return () => clearTimeout(immediateTimer);
     }
 
-    // Drive the #F0B94B progress hairline smoothly over 0.0s -> 2.15s
     let rafId = null;
     const startTime = performance.now();
-    const fillDuration = 2150;
+    const fillDuration = 1380;
 
     function tick(now) {
       const linear = Math.min(1, (now - startTime) / fillDuration);
-      const eased = 1 - Math.pow(1 - linear, 2.35);
+      const eased = 1 - Math.pow(1 - linear, 2.3);
       if (progressBarRef.current) {
         progressBarRef.current.style.transform = `scaleX(${eased.toFixed(4)})`;
       }
@@ -88,28 +89,24 @@ export default function LandingIntro({ active, runId = 0, onSettleStart, onCompl
 
     const tHold = setTimeout(() => {
       setPhase("hold");
-    }, 1050);
+    }, 920);
 
-    const tLift = setTimeout(() => {
-      setPhase("lifting");
-    }, 2350);
-
-    const tSettle = setTimeout(() => {
+    const tFade = setTimeout(() => {
+      setPhase("fading");
       if (!settledRef.current) {
         settledRef.current = true;
         onSettleStart?.();
       }
-    }, 2480);
+    }, 1600);
 
     const tDone = setTimeout(() => {
       finishIntro();
-    }, 3300);
+    }, 1950);
 
     return () => {
       cancelAnimationFrame(rafId);
       clearTimeout(tHold);
-      clearTimeout(tLift);
-      clearTimeout(tSettle);
+      clearTimeout(tFade);
       clearTimeout(tDone);
     };
   }, [active, runId, onSettleStart, finishIntro]);
@@ -127,13 +124,13 @@ export default function LandingIntro({ active, runId = 0, onSettleStart, onCompl
 
   if (!active) return null;
 
-  const isHolding = phase === "hold" || phase === "lifting";
-  const isLifting = phase === "lifting";
+  const isHolding = phase === "hold" || phase === "fading";
+  const isFading = phase === "fading";
 
   return (
     <div
       key={runId}
-      className={`intro-curtain ${isLifting ? "is-lifting" : ""}`.trim()}
+      className={`intro-curtain ${isFading ? "is-lifting" : ""}`.trim()}
       role="presentation"
       aria-label="Sceneplot opening sequence"
     >
@@ -178,7 +175,7 @@ export default function LandingIntro({ active, runId = 0, onSettleStart, onCompl
         Skip <kbd className="intro-skip-kbd">Esc</kbd>
       </button>
 
-      <div className={`intro-center-stage ${isLifting ? "is-lifting" : ""}`.trim()}>
+      <div className={`intro-center-stage ${isFading ? "is-lifting" : ""}`.trim()}>
         <div className={`intro-brand-row ${isHolding ? "is-sheen-active" : ""}`.trim()}>
           <span className="intro-slate-badge" aria-hidden="true">
             <svg

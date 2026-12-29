@@ -661,6 +661,12 @@ function StoryEditor({
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialGraph.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialGraph.edges);
+  const isDraggingRef = useRef(false);
+  const [isDraggingNode, setIsDraggingNode] = useState(false);
+  const [derivedNodes, setDerivedNodes] = useState(nodes);
+  if (!isDraggingNode && derivedNodes !== nodes) {
+    setDerivedNodes(nodes);
+  }
   const [cast, setCast] = useState(initialGraph.cast);
   const [storyTitle, setStoryTitle] = useState(project.title || "Untitled story");
 
@@ -980,8 +986,8 @@ function StoryEditor({
   );
 
   const anyBranchCollapsed = useMemo(
-    () => nodes.some((n) => Boolean(n.data?.collapsed)),
-    [nodes]
+    () => derivedNodes.some((n) => Boolean(n.data?.collapsed)),
+    [derivedNodes]
   );
 
   function handleToggleAllCollapsed() {
@@ -1467,23 +1473,27 @@ function StoryEditor({
     markDirty("Group frame added");
   }
 
-  // Topology-only visibility key: ignores position/selected and sceneGroup frames so dragging triggers ZERO BFS
-  const visibilityKey = `${nodes
-    .filter((n) => n.type !== "sceneGroup")
-    .map((n) => `${n.id}\t${n.type === "reroute" ? 1 : 0}\t${n.data?.collapsed ? 1 : 0}`)
-    .join("\n")}\x1e${edges.map((e) => `${e.id}\t${e.source}\t${e.target}`).join("\n")}`;
+  // Topology-only visibility key gated by derivedNodes so dragging (x, y) triggers ZERO scans or BFS
+  const visibilityKey = useMemo(
+    () =>
+      `${derivedNodes
+        .filter((n) => n.type !== "sceneGroup")
+        .map((n) => `${n.id}\t${n.type === "reroute" ? 1 : 0}\t${n.data?.collapsed ? 1 : 0}`)
+        .join("\n")}\x1e${edges.map((e) => `${e.id}\t${e.source}\t${e.target}`).join("\n")}`,
+    [derivedNodes, edges]
+  );
 
   const { hiddenNodeIds, hiddenEdgeIds, descendantCounts } = useMemo(
     () => computeGraphVisibilityFromKey(visibilityKey),
     [visibilityKey]
   );
 
-  // Canvas search: match scene title, lead speaker, beat speakers/lines, location, mood, or tags
+  // Canvas search: match scene title, lead speaker, beat speakers/lines, location, mood, or tags (frozen during drag)
   const normalizedQuery = canvasQuery.trim().toLowerCase();
   const hasSearch = normalizedQuery.length > 0;
   const matchingNodeIds = useMemo(() => {
     if (!hasSearch) return EMPTY_MATCH_IDS;
-    return nodes
+    return derivedNodes
       .filter((n) => {
         if (n.type === "reroute" || n.type === "sceneGroup") return false;
         const data = n.data || {};
@@ -1503,7 +1513,7 @@ function StoryEditor({
         return haystack.includes(normalizedQuery);
       })
       .map((n) => n.id);
-  }, [nodes, normalizedQuery, hasSearch]);
+  }, [derivedNodes, normalizedQuery, hasSearch]);
 
   const matchingIdSet = useMemo(
     () => (matchingNodeIds.length === 0 ? EMPTY_MATCH_SET : new Set(matchingNodeIds)),
@@ -1705,6 +1715,8 @@ function StoryEditor({
 
   const handleNodeDragStart = useCallback(
     (_, draggedNode) => {
+      isDraggingRef.current = true;
+      setIsDraggingNode(true);
       handleInteractionStart();
       pushHistory();
       hideAlignGuide();
@@ -1899,6 +1911,8 @@ function StoryEditor({
 
       groupDragRef.current = null;
       magneticSnapRef.current = null;
+      isDraggingRef.current = false;
+      setIsDraggingNode(false);
       hideAlignGuide();
       handleInteractionEnd();
     },
@@ -1909,6 +1923,10 @@ function StoryEditor({
     function clearInteracting() {
       groupDragRef.current = null;
       magneticSnapRef.current = null;
+      if (isDraggingRef.current) {
+        isDraggingRef.current = false;
+        setIsDraggingNode(false);
+      }
       hideAlignGuide();
       if (interactEndTimerRef.current) {
         window.clearTimeout(interactEndTimerRef.current);
@@ -1972,19 +1990,24 @@ function StoryEditor({
   }, []);
 
   const sceneNodeCount = useMemo(
-    () => nodes.filter((n) => n.type !== "reroute" && n.type !== "sceneGroup").length,
-    [nodes]
+    () => derivedNodes.filter((n) => n.type !== "reroute" && n.type !== "sceneGroup").length,
+    [derivedNodes]
   );
 
   // Scene Studio modal target + adjacent connected Prev/Next scenes (transparently stepping through reroutes)
   const studioNode = useMemo(
-    () => (studioNodeId ? nodes.find((n) => n.id === studioNodeId && n.type !== "reroute" && n.type !== "sceneGroup") || null : null),
-    [studioNodeId, nodes]
+    () =>
+      studioNodeId
+        ? derivedNodes.find(
+            (n) => n.id === studioNodeId && n.type !== "reroute" && n.type !== "sceneGroup"
+          ) || null
+        : null,
+    [studioNodeId, derivedNodes]
   );
 
   const { studioPrevNode, studioNextNode } = useMemo(() => {
     if (!studioNode) return { studioPrevNode: null, studioNextNode: null };
-    const nodeById = new Map(nodes.map((n) => [n.id, n]));
+    const nodeById = new Map(derivedNodes.map((n) => [n.id, n]));
 
     function findConnectedScene(startId, direction) {
       const visited = new Set([startId]);
@@ -2015,20 +2038,23 @@ function StoryEditor({
       studioPrevNode: findConnectedScene(studioNode.id, "prev"),
       studioNextNode: findConnectedScene(studioNode.id, "next"),
     };
-  }, [studioNode, nodes, edges]);
+  }, [studioNode, derivedNodes, edges]);
 
-  const selectedNode =
-    selectedNodeId && !hiddenNodeIds.has(selectedNodeId)
-      ? nodes.find((n) => n.id === selectedNodeId)
-      : null;
+  const selectedNode = useMemo(
+    () =>
+      selectedNodeId && !hiddenNodeIds.has(selectedNodeId)
+        ? derivedNodes.find((n) => n.id === selectedNodeId) || null
+        : null,
+    [selectedNodeId, hiddenNodeIds, derivedNodes]
+  );
 
   const selectedNodes = useMemo(
     () =>
       selectedNodeIds
         .filter((id) => !hiddenNodeIds.has(id))
-        .map((id) => nodes.find((n) => n.id === id))
+        .map((id) => derivedNodes.find((n) => n.id === id))
         .filter(Boolean),
-    [selectedNodeIds, hiddenNodeIds, nodes]
+    [selectedNodeIds, hiddenNodeIds, derivedNodes]
   );
 
   const selectedEdge =

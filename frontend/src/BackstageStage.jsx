@@ -154,7 +154,7 @@ function computeStageLayout(width, height, variant, measuredHeights) {
   const srcH = measuredHeights?.sourceH || 308;
   const branchAH = measuredHeights?.branchAH || 256;
   const branchBH = measuredHeights?.branchBH || 256;
-  const verticalGap = isHero ? 48 : 44; // Generous breathing room so cards never overlap
+  const verticalGap = isHero ? 36 : 42; // Crisp breathing room so cards never overlap
   const compact = safeW < (isHero ? 780 : 660);
 
   if (compact) {
@@ -185,7 +185,7 @@ function computeStageLayout(width, height, variant, measuredHeights) {
   const startX = Math.max(24, Math.round((safeW - totalW) / 2));
 
   const rightStackH = branchAH + verticalGap + branchBH;
-  const padY = 28;
+  const padY = isHero ? 22 : 26;
   const requiredH = Math.max(rightStackH, srcH) + padY * 2;
   const canvasH = Math.max(height || 0, requiredH);
 
@@ -220,6 +220,7 @@ export default function BackstageStage({ variant = "hero" }) {
   const wireUid = useId().replace(/:/g, "");
   const activePathId = `case-wire-active-${wireUid}`;
 
+  const stageFrameRef = useRef(null);
   const canvasRef = useRef(null);
   const sourceCardRef = useRef(null);
   const branchACardRef = useRef(null);
@@ -229,12 +230,15 @@ export default function BackstageStage({ variant = "hero" }) {
   const openDotRef = useRef(null);
   const runDotRef = useRef(null);
   const dragRef = useRef(null);
+  const pendingDragRef = useRef(null);
+  const dragRafRef = useRef(0);
   const hasMovedRef = useRef(false);
 
-  const initialLayout = computeStageLayout(isHero ? 1040 : 740, isHero ? 610 : 580, variant);
+  const initialLayout = computeStageLayout(isHero ? 1040 : 740, isHero ? 556 : 564, variant);
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== "undefined" ? window.matchMedia("(max-width: 767px)").matches : false
   );
+  const [isOffscreen, setIsOffscreen] = useState(false);
   const [positions, setPositions] = useState(initialLayout.positions);
   const [isCompactStage, setIsCompactStage] = useState(Boolean(initialLayout.compact));
   const [canvasMinHeight, setCanvasMinHeight] = useState(initialLayout.minHeight);
@@ -354,6 +358,33 @@ export default function BackstageStage({ variant = "hero" }) {
     };
   }, [measureLayout]);
 
+  // Pause decorative SVG/CSS animations whenever BackstageStage scrolls offscreen
+  useEffect(() => {
+    const el = stageFrameRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          setIsOffscreen(!entry.isIntersecting);
+        }
+      },
+      { rootMargin: "120px 0px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Cancel any pending rAF drag flush on unmount
+  useEffect(() => {
+    return () => {
+      if (dragRafRef.current) {
+        cancelAnimationFrame(dragRafRef.current);
+        dragRafRef.current = 0;
+      }
+    };
+  }, []);
+
   const sequence = PLAYBACK_SEQUENCES[activeBranch];
   const safeStep = playStep < sequence.length ? playStep : 0;
   const activePlayBeat = playBeat ? sequence[safeStep] : null;
@@ -394,6 +425,7 @@ export default function BackstageStage({ variant = "hero" }) {
     const el = e.currentTarget;
     el.setPointerCapture?.(e.pointerId);
     const current = positions[cardId];
+    const canvas = canvasRef.current;
     dragRef.current = {
       cardId,
       pointerId: e.pointerId,
@@ -403,29 +435,48 @@ export default function BackstageStage({ variant = "hero" }) {
       origY: current.y,
       cardW: el.offsetWidth || 320,
       cardH: el.offsetHeight || 220,
+      maxW: canvas ? canvas.clientWidth : 1040,
+      maxH: canvas ? Math.max(canvas.clientHeight, canvasMinHeight) : 600,
     };
+    pendingDragRef.current = null;
     setDraggingId(cardId);
+  }
+
+  function flushPendingDrag() {
+    dragRafRef.current = 0;
+    const pending = pendingDragRef.current;
+    if (!pending) return;
+    pendingDragRef.current = null;
+    setPositions((prev) => {
+      const curr = prev[pending.cardId];
+      if (curr && curr.x === pending.x && curr.y === pending.y) return prev;
+      return {
+        ...prev,
+        [pending.cardId]: { x: pending.x, y: pending.y },
+      };
+    });
   }
 
   function handleCardPointerMove(cardId, e) {
     if (isMobileViewport) return;
     const drag = dragRef.current;
     if (!drag || drag.cardId !== cardId) return;
-    const canvas = canvasRef.current;
-    const maxW = canvas ? canvas.clientWidth : 1040;
-    const maxH = canvas ? Math.max(canvas.clientHeight, canvasMinHeight) : 600;
-    const nextX = Math.max(12, Math.min(maxW - drag.cardW - 12, drag.origX + (e.clientX - drag.startX)));
-    const nextY = Math.max(16, Math.min(maxH - drag.cardH - 12, drag.origY + (e.clientY - drag.startY)));
+    const nextX = Math.round(
+      Math.max(12, Math.min(drag.maxW - drag.cardW - 12, drag.origX + (e.clientX - drag.startX)))
+    );
+    const nextY = Math.round(
+      Math.max(16, Math.min(drag.maxH - drag.cardH - 12, drag.origY + (e.clientY - drag.startY)))
+    );
 
     if (!hasMovedRef.current && (Math.abs(e.clientX - drag.startX) > 3 || Math.abs(e.clientY - drag.startY) > 3)) {
       hasMovedRef.current = true;
       setHasDragged(true);
     }
 
-    setPositions((prev) => ({
-      ...prev,
-      [cardId]: { x: Math.round(nextX), y: Math.round(nextY) },
-    }));
+    pendingDragRef.current = { cardId, x: nextX, y: nextY };
+    if (!dragRafRef.current) {
+      dragRafRef.current = requestAnimationFrame(flushPendingDrag);
+    }
   }
 
   function handleCardPointerUp(cardId, e) {
@@ -433,6 +484,13 @@ export default function BackstageStage({ variant = "hero" }) {
     const drag = dragRef.current;
     if (!drag || drag.cardId !== cardId) return;
     e.currentTarget.releasePointerCapture?.(e.pointerId);
+    if (dragRafRef.current) {
+      cancelAnimationFrame(dragRafRef.current);
+      dragRafRef.current = 0;
+    }
+    if (pendingDragRef.current) {
+      flushPendingDrag();
+    }
     dragRef.current = null;
     setDraggingId(null);
   }
@@ -489,7 +547,11 @@ export default function BackstageStage({ variant = "hero" }) {
   const targetWidthClass = isHero ? "hp-stage-card-target" : "stage-card-target";
 
   return (
-    <div className={shellClass} aria-label="Interactive Basement Stairs branching scene graph">
+    <div
+      ref={stageFrameRef}
+      className={`${shellClass} ${isOffscreen ? "is-offscreen" : ""}`.trim()}
+      aria-label="Interactive Basement Stairs branching scene graph"
+    >
       {isHero && (
         <div className="rpg-frame-corners" aria-hidden="true">
           <span className="rpg-corner rpg-corner--tl" />
@@ -572,17 +634,21 @@ export default function BackstageStage({ variant = "hero" }) {
 
           <path id={activePathId} d={activeWire.path} fill="none" stroke="none" />
 
-          {/* Ambient signal pulse along active branch */}
-          <circle r="6" className="stage-wire-pulse-ring" style={{ fill: activeWireColor }}>
-            <animateMotion dur={playBeat ? "1.35s" : "2.1s"} repeatCount="indefinite" rotate="auto">
-              <mpath href={`#${activePathId}`} />
-            </animateMotion>
-          </circle>
-          <circle r="3" className="stage-wire-pulse" style={{ fill: activeWireColor }}>
-            <animateMotion dur={playBeat ? "1.35s" : "2.1s"} repeatCount="indefinite" rotate="auto">
-              <mpath href={`#${activePathId}`} />
-            </animateMotion>
-          </circle>
+          {/* Ambient signal pulse along active branch (unmounted when offscreen to halt SMIL ticks) */}
+          {!isOffscreen && (
+            <>
+              <circle r="6" className="stage-wire-pulse-ring" style={{ fill: activeWireColor }}>
+                <animateMotion dur={playBeat ? "1.35s" : "2.1s"} repeatCount="indefinite" rotate="auto">
+                  <mpath href={`#${activePathId}`} />
+                </animateMotion>
+              </circle>
+              <circle r="3" className="stage-wire-pulse" style={{ fill: activeWireColor }}>
+                <animateMotion dur={playBeat ? "1.35s" : "2.1s"} repeatCount="indefinite" rotate="auto">
+                  <mpath href={`#${activePathId}`} />
+                </animateMotion>
+              </circle>
+            </>
+          )}
 
           {/* Bright semantic signal burst fired on choice pick or playback transition */}
           {pulseCount > 0 && (

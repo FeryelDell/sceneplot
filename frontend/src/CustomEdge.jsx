@@ -117,7 +117,7 @@ function CustomEdge({
             className={`nodrag nopan story-edge-label ${isBadgeLabel ? "is-badge" : ""} ${selected ? "is-selected" : ""} ${wireColor ? "has-custom-color" : ""}`.trim()}
             style={{
               "--wire-color": wireColor || "var(--accent)",
-              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+              transform: `translate(-50%, -50%) translate3d(${labelX}px, ${labelY}px, 0)`,
             }}
             onPointerDown={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
@@ -136,4 +136,23 @@ function CustomEdge({
   );
 }
 
-export default memo(CustomEdge);
+function areCustomEdgePropsEqual(prev, next) {
+  return (
+    prev.id === next.id &&
+    prev.sourceX === next.sourceX &&
+    prev.sourceY === next.sourceY &&
+    prev.targetX === next.targetX &&
+    prev.targetY === next.targetY &&
+    prev.sourcePosition === next.sourcePosition &&
+    prev.targetPosition === next.targetPosition &&
+    prev.label === next.label &&
+    prev.selected === next.selected &&
+    prev.animated === next.animated &&
+    prev.type === next.type &&
+    prev.markerEnd === next.markerEnd &&
+    prev.data?.color === next.data?.color &&
+    prev.data?.lineStyle === next.data?.lineStyle
+  );
+}
+
+export default memo(CustomEdge, areCustomEdgePropsEqual);

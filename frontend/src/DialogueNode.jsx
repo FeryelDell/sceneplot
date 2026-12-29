@@ -1105,4 +1105,13 @@ function DialogueNode({ id, data, selected }) {
   );
 }
 
-export default memo(DialogueNode);
+function areDialogueNodePropsEqual(prev, next) {
+  return (
+    prev.id === next.id &&
+    prev.selected === next.selected &&
+    prev.dragging === next.dragging &&
+    prev.data === next.data
+  );
+}
+
+export default memo(DialogueNode, areDialogueNodePropsEqual);
